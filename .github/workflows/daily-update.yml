@@ -3,8 +3,9 @@ name: Daily TW Institutional Top 10 Update
 on:
   schedule:
     # Mon-Fri 16:15 & 17:15 Taipei Time (UTC+8) = 08:15 & 09:15 UTC
-    # First run catches early release; second run acts as backup if TPEx publishes late (skips if already updated).
-    - cron: "15 8,9 * * 1-5"
+    # Two separate cron rules for reliable scheduling; second run skips if already updated.
+    - cron: "15 8 * * 1-5"
+    - cron: "15 9 * * 1-5"
   workflow_dispatch:
     inputs:
       days:
