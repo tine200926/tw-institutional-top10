@@ -11,7 +11,13 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from .analytics import build_site_data, compute_day_analytics, load_raw_days
+from .analytics import (
+    build_site_data,
+    collect_top_stock_codes,
+    compute_day_analytics,
+    load_raw_days,
+)
+from .brokers import update_brokers_for_date
 from .exporter import export_csv, export_excel
 from .fetcher import update_recent_trading_days
 from .notifier import dispatch_notifications, load_dotenv
@@ -20,6 +26,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = PROJECT_ROOT / "data" / "raw"
 SITE_DIR = PROJECT_ROOT / "docs"
 SITE_DATA_DIR = SITE_DIR / "data"
+BROKERS_DIR = SITE_DATA_DIR / "brokers"
 EXPORT_DIR = PROJECT_ROOT / "exports"
 
 
@@ -55,11 +62,26 @@ def cmd_update(args: argparse.Namespace) -> int:
         f"Site data built: {index_payload['total_days']} trading days, latest = {index_payload['latest_date']}"
     )
 
+    brokers_map = None
+    if not args.skip_brokers:
+        latest_analytics = _load_target_analytics("latest")
+        top_codes = collect_top_stock_codes(latest_analytics, limit=args.broker_top)
+        brokers_payload = update_brokers_for_date(
+            BROKERS_DIR,
+            latest_analytics["date"],
+            top_codes,
+            force=args.force,
+        )
+        brokers_map = brokers_payload["stocks"]
+        print(
+            f"Broker breakdowns updated for {latest_analytics['date']}: {brokers_payload['count']} stocks"
+        )
+
     # Also write latest summary CSV/XLSX into exports/ if requested
     if args.export:
         analytics = _load_target_analytics("latest")
-        xlsx_path = export_excel(analytics, EXPORT_DIR)
-        csv_path = export_csv(analytics, EXPORT_DIR)
+        xlsx_path = export_excel(analytics, EXPORT_DIR, brokers_map=brokers_map)
+        csv_path = export_csv(analytics, EXPORT_DIR, brokers_map=brokers_map)
         print(f"Exported: {xlsx_path}")
         print(f"Exported: {csv_path}")
 
@@ -91,6 +113,14 @@ def cmd_export(args: argparse.Namespace) -> int:
     out_dir = Path(args.output) if args.output else EXPORT_DIR
     formats = ["xlsx", "csv"] if args.format == "both" else [args.format]
 
+    brokers_map = None
+    b_path = BROKERS_DIR / f"{analytics['date']}.json"
+    if b_path.exists():
+        try:
+            brokers_map = json.loads(b_path.read_text(encoding="utf-8")).get("stocks")
+        except (OSError, ValueError):
+            brokers_map = None
+
     for fmt in formats:
         if fmt == "xlsx":
             path = export_excel(
@@ -101,6 +131,7 @@ def cmd_export(args: argparse.Namespace) -> int:
                 market=args.market,
                 exclude_etf=args.exclude_etf,
                 limit=args.limit,
+                brokers_map=brokers_map,
             )
         else:
             path = export_csv(
@@ -111,6 +142,7 @@ def cmd_export(args: argparse.Namespace) -> int:
                 market=args.market,
                 exclude_etf=args.exclude_etf,
                 limit=args.limit,
+                brokers_map=brokers_map,
             )
         print(f"Exported ({fmt}): {path}")
     return 0
@@ -156,6 +188,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_upd.add_argument("--force", action="store_true", help="強制重新抓取已存在的日期")
     p_upd.add_argument("--delay", type=float, default=2.8, help="每次 TWSE API 請求間隔秒數（預設 2.8）")
     p_upd.add_argument("--max-site-days", type=int, default=60, help="網頁保留最多幾個交易日（預設 60）")
+    p_upd.add_argument("--skip-brokers", action="store_true", help="略過抓取各股主要進出券商分點")
+    p_upd.add_argument("--broker-top", type=int, default=12, help="抓取各排行前幾名標的的券商分點（預設 12）")
     p_upd.add_argument("--export", action="store_true", help="更新後同時匯出最新 Excel 與 CSV")
     p_upd.add_argument("--notify", action="store_true", help="有新交易日時發送每日推播")
     p_upd.add_argument("--notify-always", action="store_true", help="即使無新日期也發送推播")

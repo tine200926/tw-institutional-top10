@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src.analytics import compute_day_analytics, compute_streak, get_top_rankings
+from src.brokers import parse_broker_html
 from src.exporter import export_csv, export_excel
 from src.fetcher import MarketDataFetcher
 
@@ -129,6 +130,56 @@ class AnalyticsTestCase(unittest.TestCase):
         self.assertEqual(r["trust"], 48000)
         self.assertEqual(r["dealer"], 78337271)
         self.assertEqual(r["foreign"] + r["trust"] + r["dealer"], r["total"])
+
+    def test_turnover_ratio_and_broker_parser(self) -> None:
+        raw_days = [
+            _make_day(
+                "2026-11-27",
+                [
+                    {
+                        "code": "2330",
+                        "name": "台積電",
+                        "market": "TWSE",
+                        "is_etf": False,
+                        "close": 1000.0,
+                        "change_pct": 1.0,
+                        "volume": 20_000_000,
+                        "turnover": 20_000_000_000,
+                        "foreign": 4_000_000,
+                        "trust": 0,
+                        "dealer": 0,
+                        "total": 4_000_000,
+                    }
+                ],
+            )
+        ]
+        analytics = compute_day_analytics(raw_days, 0)
+        top = get_top_rankings(analytics, institution="foreign", window=1, metric="amount")
+        # 4M * 1000 = 4B out of 20B turnover => 20.0%
+        self.assertAlmostEqual(top["buy"][0]["ratio_pct"], 20.0, places=2)
+
+        sample_html = """
+        <table>
+        <TR><TD>買超券商</TD><TD>買進</TD><TD>賣出</TD><TD>買超</TD><TD>佔成交比重</TD>
+            <TD>賣超券商</TD><TD>買進</TD><TD>賣出</TD><TD>賣超</TD><TD>佔成交比重</TD></TR>
+        <TR><TD><a href="/z/zc/zco/zco0/zco0.djhtm?a=2330&b=1480&BHID=1480">美商高盛</a></TD>
+            <TD>3,534</TD><TD>1,231</TD><TD>2,303</TD><TD>5.9%</TD>
+            <TD><a href="/z/zc/zco/zco0/zco0.djhtm?a=2330&b=1470&BHID=1470">台灣摩根士丹利</a></TD>
+            <TD>1,422</TD><TD>3,966</TD><TD>2,544</TD><TD>6.51%</TD></TR>
+        <TR><TD><a href="/z/zc/zco/zco0/zco0.djhtm?a=2330&b=1040&BHID=1040">臺銀</a></TD>
+            <TD>13,948</TD><TD>51</TD><TD>13,897</TD><TD>35.57%</TD>
+            <TD><a href="/z/zc/zco/zco0/zco0.djhtm?a=2330&b=9600&BHID=9600">富邦證券</a></TD>
+            <TD>325</TD><TD>6,932</TD><TD>6,607</TD><TD>16.91%</TD></TR>
+        </table>
+        """
+        parsed = parse_broker_html(sample_html)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["foreign_buy"][0]["short"], "高盛")
+        self.assertEqual(parsed["foreign_buy"][0]["net"], 2303)
+        self.assertEqual(parsed["foreign_sell"][0]["short"], "大摩")
+        self.assertEqual(parsed["foreign_sell"][0]["net"], -2544)
+        self.assertEqual(parsed["domestic_buy"][0]["name"], "臺銀")
+        self.assertEqual(parsed["domestic_sell"][0]["name"], "富邦證券")
 
 
 if __name__ == "__main__":

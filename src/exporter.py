@@ -21,6 +21,22 @@ def _format_streak(val: int) -> str:
     return "-"
 
 
+def _format_broker_summary(brokers_map: dict[str, Any] | None, code: str, side: str) -> str:
+    if not brokers_map or code not in brokers_map:
+        return ""
+    entry = brokers_map[code]
+    foreign_list = entry.get("foreign_buy" if side == "buy" else "foreign_sell") or []
+    domestic_list = entry.get("domestic_buy" if side == "buy" else "domestic_sell") or []
+    parts: list[str] = []
+    if foreign_list:
+        f_txt = "、".join(f"{b['name']}({b['net']:+,})" for b in foreign_list[:3])
+        parts.append(f"外資:{f_txt}")
+    if domestic_list:
+        d_txt = "、".join(f"{b['name']}({b['net']:+,})" for b in domestic_list[:3])
+        parts.append(f"本土:{d_txt}")
+    return " / ".join(parts)
+
+
 def export_csv(
     day_analytics: dict[str, Any],
     output_dir: Path,
@@ -29,6 +45,7 @@ def export_csv(
     market: str = "ALL",
     exclude_etf: bool = False,
     limit: int = 10,
+    brokers_map: dict[str, Any] | None = None,
 ) -> Path:
     """Export all 4 institutions Buy/Sell Top-N into a single Excel-friendly UTF-8-BOM CSV."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -48,7 +65,9 @@ def export_csv(
         "漲跌幅(%)",
         f"近{window}日買賣超(張)",
         f"近{window}日估計金額(萬元)",
+        "佔總額比(%)",
         "連買/連賣",
+        "主要進出券商(外資/本土)",
     ]
 
     with out_path.open("w", encoding="utf-8-sig", newline="") as f:
@@ -79,7 +98,9 @@ def export_csv(
                             row["change_pct"],
                             row["lots"],
                             row["amount_wan"],
+                            row["ratio_pct"] if row["ratio_pct"] is not None else "",
                             _format_streak(row["streak"]),
+                            _format_broker_summary(brokers_map, row["code"], side_key),
                         ]
                     )
     return out_path
@@ -93,6 +114,7 @@ def export_excel(
     market: str = "ALL",
     exclude_etf: bool = False,
     limit: int = 10,
+    brokers_map: dict[str, Any] | None = None,
 ) -> Path:
     """Export a styled multi-sheet Excel (.xlsx) workbook with Summary + per-institution Top 10 sheets."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -171,7 +193,9 @@ def export_excel(
         "漲跌幅(%)",
         f"近{window}日買賣超(張)",
         f"近{window}日金額(萬元)",
+        "佔總額比(%)",
         "連買/連賣",
+        "主要進出券商（外資 / 本土）",
     ]
 
     for inst in INSTITUTIONS:
@@ -217,7 +241,9 @@ def export_excel(
                     item["change_pct"],
                     item["lots"],
                     item["amount_wan"],
+                    item["ratio_pct"] if item["ratio_pct"] is not None else "-",
                     _format_streak(item["streak"]),
+                    _format_broker_summary(brokers_map, item["code"], side_key),
                 ]
                 for col_idx, val in enumerate(row_vals, start=1):
                     c = ws.cell(row=curr_row, column=col_idx, value=val)
@@ -225,10 +251,10 @@ def export_excel(
                     if row_num % 2 == 1:
                         c.fill = zebra_fill
 
-                    if col_idx in (1, 2, 4, 9):
+                    if col_idx in (1, 2, 4, 10):
                         c.alignment = Alignment(horizontal="center")
                         c.font = body_font
-                    elif col_idx == 3:
+                    elif col_idx in (3, 11):
                         c.alignment = Alignment(horizontal="left")
                         c.font = body_font
                     elif col_idx == 5:
@@ -236,10 +262,13 @@ def export_excel(
                         c.font = body_font
                         if isinstance(val, (int, float)):
                             c.number_format = "#,##0.00"
-                    elif col_idx == 6:
+                    elif col_idx in (6, 9):
                         c.alignment = Alignment(horizontal="right")
-                        c.number_format = "+0.00;-0.00;0.00"
-                        c.font = red_font if val > 0 else (green_font if val < 0 else body_font)
+                        if isinstance(val, (int, float)):
+                            c.number_format = "+0.00;-0.00;0.00"
+                            c.font = red_font if val > 0 else (green_font if val < 0 else body_font)
+                        else:
+                            c.font = body_font
                     else:
                         c.alignment = Alignment(horizontal="right")
                         c.number_format = "+#,##0.0;-#,##0.0;0.0"
@@ -249,7 +278,7 @@ def export_excel(
             curr_row += 1  # Blank spacer row between Buy & Sell
 
         # Auto-fit column widths nicely
-        col_widths = [7, 10, 18, 8, 10, 12, 18, 18, 14]
+        col_widths = [7, 10, 18, 8, 10, 12, 18, 18, 13, 14, 48]
         for idx, width in enumerate(col_widths, start=1):
             ws.column_dimensions[get_column_letter(idx)].width = width
 

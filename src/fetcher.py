@@ -166,6 +166,7 @@ class MarketDataFetcher:
         idx_sign = fields.index("漲跌(+/-)") if "漲跌(+/-)" in fields else 9
         idx_diff = fields.index("漲跌價差") if "漲跌價差" in fields else 10
         idx_vol = fields.index("成交股數") if "成交股數" in fields else 2
+        idx_turnover = fields.index("成交金額") if "成交金額" in fields else 4
 
         prices: dict[str, dict[str, Any]] = {}
         for row in price_table["data"]:
@@ -182,12 +183,14 @@ class MarketDataFetcher:
             prev_close = close - change
             change_pct = round((change / prev_close) * 100, 2) if prev_close > 0 else 0.0
             volume = parse_int(row[idx_vol]) if len(row) > idx_vol else 0
+            turnover = parse_int(row[idx_turnover]) if len(row) > idx_turnover else 0
 
             prices[code] = {
                 "close": round(close, 2),
                 "change": round(change, 2),
                 "change_pct": change_pct,
                 "volume": volume,
+                "turnover": turnover,
             }
         return prices
 
@@ -287,12 +290,14 @@ class MarketDataFetcher:
             prev_close = close - change
             change_pct = round((change / prev_close) * 100, 2) if prev_close > 0 else 0.0
             volume = parse_int(row[8])
+            turnover = parse_int(row[9]) if len(row) > 9 else 0
 
             prices[code] = {
                 "close": round(close, 2),
                 "change": round(change, 2),
                 "change_pct": change_pct,
                 "volume": volume,
+                "turnover": turnover,
             }
         return prices
 
@@ -381,6 +386,7 @@ class MarketDataFetcher:
                     "change": p.get("change", 0.0),
                     "change_pct": p.get("change_pct", 0.0),
                     "volume": p.get("volume", 0),
+                    "turnover": p.get("turnover", 0),
                 }
             )
 
@@ -393,6 +399,7 @@ class MarketDataFetcher:
                     "change": p.get("change", 0.0),
                     "change_pct": p.get("change_pct", 0.0),
                     "volume": p.get("volume", 0),
+                    "turnover": p.get("turnover", 0),
                 }
             )
 

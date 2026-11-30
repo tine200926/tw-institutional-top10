@@ -92,8 +92,9 @@ def build_digest_text(
                 if metric == "lots"
                 else f"+{r['amount_wan']/10000:.2f}億"
             )
+            ratio_str = f" 佔{abs(r['ratio_pct']):.1f}%" if r.get("ratio_pct") is not None else ""
             lines.append(
-                f"  {r['rank']}. {r['code']} {r['name']} ({price_str}) {val_str}{_fmt_streak(r['streak'])}"
+                f"  {r['rank']}. {r['code']} {r['name']} ({price_str}) {val_str}{ratio_str}{_fmt_streak(r['streak'])}"
             )
 
         lines.append(f"🟢 {label} 賣超 Top {top_n}")
@@ -104,8 +105,9 @@ def build_digest_text(
                 if metric == "lots"
                 else f"{r['amount_wan']/10000:.2f}億"
             )
+            ratio_str = f" 佔{abs(r['ratio_pct']):.1f}%" if r.get("ratio_pct") is not None else ""
             lines.append(
-                f"  {r['rank']}. {r['code']} {r['name']} ({price_str}) {val_str}{_fmt_streak(r['streak'])}"
+                f"  {r['rank']}. {r['code']} {r['name']} ({price_str}) {val_str}{ratio_str}{_fmt_streak(r['streak'])}"
             )
 
     if dashboard_url:

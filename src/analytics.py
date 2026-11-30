@@ -56,6 +56,9 @@ ROW_COLUMNS = [
     "t_streak",
     "d_streak",
     "tot_streak",
+    "turn1_wan",
+    "turn5_wan",
+    "turn20_wan",
 ]
 
 
@@ -146,13 +149,20 @@ def compute_day_analytics(
             }
 
     # Index daily values per stock for O(1) lookup
-    def aggregate_window(days_slice: list[dict[str, Any]]) -> tuple[dict[str, dict[str, int]], dict[str, dict[str, float]]]:
+    def aggregate_window(
+        days_slice: list[dict[str, Any]],
+    ) -> tuple[dict[str, dict[str, int]], dict[str, dict[str, float]], dict[str, float]]:
         shares_sum: dict[str, dict[str, int]] = defaultdict(lambda: {i: 0 for i in INSTITUTIONS})
         amt_sum: dict[str, dict[str, float]] = defaultdict(lambda: {i: 0.0 for i in INSTITUTIONS})
+        turn_sum: dict[str, float] = defaultdict(float)
         for day in days_slice:
             for s in day.get("stocks", []):
                 code = s["code"]
                 close = s.get("close") or 0.0
+                turnover = float(s.get("turnover") or 0.0)
+                if turnover <= 0 and close > 0:
+                    turnover = float(s.get("volume") or 0) * close
+                turn_sum[code] += turnover
                 sh_map = shares_sum[code]
                 am_map = amt_sum[code]
                 for inst in INSTITUTIONS:
@@ -160,11 +170,11 @@ def compute_day_analytics(
                     sh_map[inst] += sh
                     if close > 0:
                         am_map[inst] += sh * close
-        return shares_sum, amt_sum
+        return shares_sum, amt_sum, turn_sum
 
-    sh1, am1 = aggregate_window([target_day])
-    sh5, am5 = aggregate_window(window_5)
-    sh20, am20 = aggregate_window(window_20)
+    sh1, am1, tu1 = aggregate_window([target_day])
+    sh5, am5, tu5 = aggregate_window(window_5)
+    sh20, am20, tu20 = aggregate_window(window_20)
 
     # Build per-day lookup for streak calculation
     streak_maps: list[dict[str, dict[str, int]]] = []
@@ -243,6 +253,9 @@ def compute_day_analytics(
                 streaks["trust"],
                 streaks["dealer"],
                 streaks["total"],
+                round(tu1.get(code, 0.0) / 10_000.0, 1),
+                round(tu5.get(code, 0.0) / 10_000.0, 1),
+                round(tu20.get(code, 0.0) / 10_000.0, 1),
             ]
         )
 
@@ -315,6 +328,9 @@ def get_top_rankings(
 
     def format_entry(rank: int, r: list[Any]) -> dict[str, Any]:
         d = row_to_dict(r)
+        turn_wan = d.get(f"turn{window}_wan", 0.0) or 0.0
+        amt_val = d[amt_key]
+        ratio_pct = round((amt_val / turn_wan) * 100.0, 2) if turn_wan > 0 else None
         return {
             "rank": rank,
             "code": d["code"],
@@ -324,7 +340,9 @@ def get_top_rankings(
             "close": d["close"],
             "change_pct": d["change_pct"],
             "lots": d[lots_key],
-            "amount_wan": d[amt_key],
+            "amount_wan": amt_val,
+            "turnover_wan": turn_wan,
+            "ratio_pct": ratio_pct,
             "streak": d[streak_key],
             "foreign_1d_lots": d["f1_lots"],
             "trust_1d_lots": d["t1_lots"],
@@ -336,6 +354,32 @@ def get_top_rankings(
         "buy": [format_entry(i + 1, r) for i, r in enumerate(buys)],
         "sell": [format_entry(i + 1, r) for i, r in enumerate(sells)],
     }
+
+
+def collect_top_stock_codes(day_analytics: dict[str, Any], limit: int = 12) -> list[str]:
+    """Collect unique stock codes appearing in Top-N Buy/Sell across institutions, metrics, and scopes."""
+    seen: list[str] = []
+    seen_set: set[str] = set()
+    for inst in INSTITUTIONS:
+        for metric in ("lots", "amount"):
+            for exclude_etf in (False, True):
+                for market in ("ALL", "TWSE", "TPEx"):
+                    rankings = get_top_rankings(
+                        day_analytics,
+                        institution=inst,
+                        window=1,
+                        metric=metric,
+                        market=market,
+                        exclude_etf=exclude_etf,
+                        limit=limit,
+                    )
+                    for side in ("buy", "sell"):
+                        for item in rankings[side]:
+                            code = item["code"]
+                            if code not in seen_set:
+                                seen_set.add(code)
+                                seen.append(code)
+    return seen
 
 
 def build_site_data(raw_dir: Path, site_data_dir: Path, max_days: int = 60) -> dict[str, Any]:

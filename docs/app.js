@@ -15,7 +15,9 @@
   const state = {
     index: null,
     dayCache: new Map(),
+    brokerCache: new Map(),
     currentDay: null,
+    currentBrokers: null,
     date: null,
     institution: "foreign",
     window: 1,
@@ -110,8 +112,17 @@
       state.dayCache.set(dateStr, raw);
       hideStatus();
     }
+    if (!state.brokerCache.has(dateStr)) {
+      try {
+        const bData = await fetchJson(`data/brokers/${dateStr}.json`);
+        state.brokerCache.set(dateStr, bData);
+      } catch (_) {
+        state.brokerCache.set(dateStr, null);
+      }
+    }
     state.date = dateStr;
     state.currentDay = state.dayCache.get(dateStr);
+    state.currentBrokers = state.brokerCache.get(dateStr);
     $("dateSelect").value = dateStr;
     updateDateNavButtons();
     renderAll();
@@ -140,9 +151,48 @@
     return {
       lotsKey: `${p}${w}_lots`,
       amtKey: `${p}${w}_amt`,
+      turnKey: `turn${w}_wan`,
       sortKey: state.metric === "lots" ? `${p}${w}_lots` : `${p}${w}_amt`,
       streakKey: `${p}_streak`,
     };
+  }
+
+  function calcRatioPct(amtWan, turnWan) {
+    if (!turnWan || turnWan <= 0 || amtWan === null || amtWan === undefined) return null;
+    return (amtWan / turnWan) * 100;
+  }
+
+  function renderRatioCell(ratioPct) {
+    if (ratioPct === null || Number.isNaN(ratioPct)) {
+      return `<span class="text-muted">-</span>`;
+    }
+    let cls = colorClass(ratioPct);
+    if (ratioPct >= 15) cls = "high-buy";
+    else if (ratioPct <= -15) cls = "high-sell";
+    return `<span class="ratio-badge ${cls}">${fmtSigned(ratioPct, 1)}%</span>`;
+  }
+
+  function renderInlineBrokers(code, side) {
+    const bEntry = state.currentBrokers?.stocks?.[code];
+    if (!bEntry) return "";
+    const foreignList = (side === "buy" ? bEntry.foreign_buy : bEntry.foreign_sell) || [];
+    const domList = (side === "buy" ? bEntry.domestic_buy : bEntry.domestic_sell) || [];
+    const lines = [];
+    if (foreignList.length) {
+      const txt = foreignList
+        .slice(0, 2)
+        .map((b) => `${b.short}${fmtSigned(b.net)}`)
+        .join("、");
+      lines.push(`<div><span class="b-tag">外資</span>${txt}</div>`);
+    }
+    if (domList.length) {
+      const txt = domList
+        .slice(0, 2)
+        .map((b) => `${b.short}${fmtSigned(b.net)}`)
+        .join("、");
+      lines.push(`<div><span class="b-tag dom">本土</span>${txt}</div>`);
+    }
+    return lines.length ? `<div class="broker-inline">${lines.join("")}</div>` : "";
   }
 
   function renderKPIs() {
@@ -191,10 +241,10 @@
     });
   }
 
-  function renderRankingTable(tbodyId, items, side, sortKey, lotsKey, amtKey, streakKey) {
+  function renderRankingTable(tbodyId, items, side, sortKey, lotsKey, amtKey, turnKey, streakKey) {
     const tbody = $(tbodyId);
     if (!items.length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">此篩選條件下無資料</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">此篩選條件下無資料</td></tr>`;
       return;
     }
     const maxAbs = Math.max(...items.map((x) => Math.abs(x[sortKey])), 1);
@@ -211,6 +261,8 @@
         const etfBadge = item.is_etf ? `<span class="mini-tag etf">ETF</span>` : "";
         const closeText = item.close !== null ? fmtNum(item.close, 2) : "-";
         const chgText = `${fmtSigned(item.change_pct, 2)}%`;
+        const ratioPct = calcRatioPct(item[amtKey], item[turnKey]);
+        const brokerPreview = renderInlineBrokers(item.code, side);
 
         return `
           <tr data-code="${item.code}">
@@ -222,6 +274,7 @@
                   <span class="stock-name">${item.name}</span>
                   ${mktBadge}${etfBadge}
                 </div>
+                ${brokerPreview}
               </div>
             </td>
             <td class="num">
@@ -244,6 +297,7 @@
                   : ""
               }
             </td>
+            <td class="num">${renderRatioCell(ratioPct)}</td>
             <td class="center">${streakBadge(item[streakKey])}</td>
           </tr>
         `;
@@ -257,7 +311,7 @@
 
   function renderRankings() {
     const rows = getFilteredRows();
-    const { lotsKey, amtKey, sortKey, streakKey } = getMetricKeys();
+    const { lotsKey, amtKey, turnKey, sortKey, streakKey } = getMetricKeys();
     const instLabel = INST_META[state.institution].label;
     const winLabel = state.window === 1 ? "單日" : `近 ${state.window} 日`;
     const metLabel = state.metric === "lots" ? "依張數排序" : "依估計金額排序";
@@ -278,8 +332,8 @@
       .sort((a, b) => a[sortKey] - b[sortKey])
       .slice(0, state.limit);
 
-    renderRankingTable("buyTableBody", buys, "buy", sortKey, lotsKey, amtKey, streakKey);
-    renderRankingTable("sellTableBody", sells, "sell", sortKey, lotsKey, amtKey, streakKey);
+    renderRankingTable("buyTableBody", buys, "buy", sortKey, lotsKey, amtKey, turnKey, streakKey);
+    renderRankingTable("sellTableBody", sells, "sell", sortKey, lotsKey, amtKey, turnKey, streakKey);
   }
 
   function renderTrendChart() {
@@ -462,25 +516,31 @@
     $("modalTitle").textContent = `${item.code} ${item.name}`;
     const mkt = item.market === "TPEx" ? "上櫃 (TPEx)" : "上市 (TWSE)";
     const closeStr = item.close !== null ? `${fmtNum(item.close, 2)} (${fmtSigned(item.change_pct, 2)}%)` : "-";
-    $("modalSubtitle").textContent = `${state.date} ｜ ${mkt} ｜ 收盤價 ${closeStr}`;
+    const turnStr = item.turn1_wan ? ` ｜ 當日成交總額 ${fmtAmountWan(item.turn1_wan).replace(/^[+-]/, "")}` : "";
+    $("modalSubtitle").textContent = `${state.date} ｜ ${mkt} ｜ 收盤價 ${closeStr}${turnStr}`;
 
     const rowsHtml = Object.entries(INST_META)
       .map(([key, meta]) => {
         const p = meta.prefix;
+        const r1 = calcRatioPct(item[`${p}1_amt`], item.turn1_wan);
+        const r5 = calcRatioPct(item[`${p}5_amt`], item.turn5_wan);
+        const r20 = calcRatioPct(item[`${p}20_amt`], item.turn20_wan);
+        const fmtSub = (amt, r) =>
+          `${fmtAmountWan(amt)}${r !== null ? ` (${fmtSigned(r, 1)}%)` : ""}`;
         return `
           <tr>
             <td><strong>${meta.label}</strong></td>
             <td class="num ${colorClass(item[`${p}1_lots`])}">
               ${fmtSigned(Math.round(item[`${p}1_lots`]))} 張
-              <span class="price-sub">${fmtAmountWan(item[`${p}1_amt`])}</span>
+              <span class="price-sub">${fmtSub(item[`${p}1_amt`], r1)}</span>
             </td>
             <td class="num ${colorClass(item[`${p}5_lots`])}">
               ${fmtSigned(Math.round(item[`${p}5_lots`]))} 張
-              <span class="price-sub">${fmtAmountWan(item[`${p}5_amt`])}</span>
+              <span class="price-sub">${fmtSub(item[`${p}5_amt`], r5)}</span>
             </td>
             <td class="num ${colorClass(item[`${p}20_lots`])}">
               ${fmtSigned(Math.round(item[`${p}20_lots`]))} 張
-              <span class="price-sub">${fmtAmountWan(item[`${p}20_amt`])}</span>
+              <span class="price-sub">${fmtSub(item[`${p}20_amt`], r20)}</span>
             </td>
             <td class="center">${streakBadge(item[`${p}_streak`])}</td>
           </tr>
@@ -488,21 +548,83 @@
       })
       .join("");
 
+    const bEntry = state.currentBrokers?.stocks?.[code];
+    const renderBrokerList = (list, side) => {
+      if (!list || !list.length) return `<li class="text-muted">無上榜分點</li>`;
+      const cls = side === "buy" ? "text-buy" : "text-sell";
+      return list
+        .slice(0, 5)
+        .map(
+          (b, idx) => `
+            <li>
+              <span><span class="text-muted">${idx + 1}.</span> ${b.name}</span>
+              <span class="${cls}"><strong>${fmtSigned(b.net)} 張</strong> <span class="text-muted">(${b.pct.toFixed(1)}%)</span></span>
+            </li>
+          `
+        )
+        .join("");
+    };
+
+    const trustRatio1 = calcRatioPct(item.t1_amt, item.turn1_wan);
+    const trustLine = `當日投信合計：<strong class="${colorClass(item.t1_lots)}">${fmtSigned(Math.round(item.t1_lots))} 張</strong>（${fmtAmountWan(item.t1_amt)}${trustRatio1 !== null ? `，佔總額 ${fmtSigned(trustRatio1, 1)}%` : ""}）`;
+
+    const brokerSection = bEntry
+      ? `
+        <div class="modal-section-title">
+          <span>🌐 外資券商分點進出前 5 名（${state.date}）</span>
+        </div>
+        <div class="broker-grid">
+          <div class="broker-box">
+            <h4 class="text-buy">🔴 外資買超 Top 5</h4>
+            <ul class="broker-mini-list">${renderBrokerList(bEntry.foreign_buy, "buy")}</ul>
+          </div>
+          <div class="broker-box">
+            <h4 class="text-sell">🟢 外資賣超 Top 5</h4>
+            <ul class="broker-mini-list">${renderBrokerList(bEntry.foreign_sell, "sell")}</ul>
+          </div>
+        </div>
+
+        <div class="modal-section-title">
+          <span>🏢 投信合計與主要本土券商分點前 5 名</span>
+        </div>
+        <div class="modal-note" style="margin-top:0;margin-bottom:8px;">
+          ${trustLine}<br/>
+          <span style="opacity:0.85;">註：台灣交易所每日盤後不公開個別投信基金公司下單明細，投信與自營商皆透過本土／外資券商分點下單；以下列出該股當日主要本土券商分點供對照。</span>
+        </div>
+        <div class="broker-grid">
+          <div class="broker-box">
+            <h4 class="text-buy">🔴 本土券商買超 Top 5</h4>
+            <ul class="broker-mini-list">${renderBrokerList(bEntry.domestic_buy, "buy")}</ul>
+          </div>
+          <div class="broker-box">
+            <h4 class="text-sell">🟢 本土券商賣超 Top 5</h4>
+            <ul class="broker-mini-list">${renderBrokerList(bEntry.domestic_sell, "sell")}</ul>
+          </div>
+        </div>
+      `
+      : `
+        <div class="modal-note">
+          ${trustLine}<br/>
+          此標的當日未列入 Top 12 預抓券商清單（或該歷史日期尚未建立券商分點資料）。
+        </div>
+      `;
+
     $("modalBody").innerHTML = `
       <div class="table-wrap">
         <table class="data-table">
           <thead>
             <tr>
               <th>法人</th>
-              <th class="num">單日</th>
-              <th class="num">近 5 日</th>
-              <th class="num">近 20 日</th>
+              <th class="num">單日 (佔總額比)</th>
+              <th class="num">近 5 日 (佔總額比)</th>
+              <th class="num">近 20 日 (佔總額比)</th>
               <th class="center">連買賣</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
         </table>
       </div>
+      ${brokerSection}
     `;
     $("stockModal").classList.remove("hidden");
   }
@@ -514,17 +636,29 @@
   function exportCurrentCsv() {
     if (!state.currentDay) return;
     const rows = getFilteredRows();
-    const { lotsKey, amtKey, sortKey, streakKey } = getMetricKeys();
+    const { lotsKey, amtKey, turnKey, sortKey, streakKey } = getMetricKeys();
     const instLabel = INST_META[state.institution].label;
 
     const buys = rows.filter((r) => r[sortKey] > 0).sort((a, b) => b[sortKey] - a[sortKey]).slice(0, state.limit);
     const sells = rows.filter((r) => r[sortKey] < 0).sort((a, b) => a[sortKey] - b[sortKey]).slice(0, state.limit);
 
-    const header = ["日期", "法人", "方向", "名次", "代碼", "名稱", "市場", "收盤價", "漲跌幅(%)", `近${state.window}日張數`, `近${state.window}日估計金額(萬元)`, "連買賣天數"];
+    const header = ["日期", "法人", "方向", "名次", "代碼", "名稱", "市場", "收盤價", "漲跌幅(%)", `近${state.window}日張數`, `近${state.window}日估計金額(萬元)`, "佔總額比(%)", "連買賣天數", "主要進出券商(外資/本土)"];
     const lines = [header.join(",")];
 
-    const pushRows = (arr, sideLabel) => {
+    const brokerText = (code, side) => {
+      const bEntry = state.currentBrokers?.stocks?.[code];
+      if (!bEntry) return "";
+      const fl = (side === "buy" ? bEntry.foreign_buy : bEntry.foreign_sell) || [];
+      const dl = (side === "buy" ? bEntry.domestic_buy : bEntry.domestic_sell) || [];
+      const parts = [];
+      if (fl.length) parts.push("外資:" + fl.slice(0, 3).map((b) => `${b.short}(${fmtSigned(b.net)})`).join("、"));
+      if (dl.length) parts.push("本土:" + dl.slice(0, 3).map((b) => `${b.short}(${fmtSigned(b.net)})`).join("、"));
+      return parts.join(" / ");
+    };
+
+    const pushRows = (arr, sideKey, sideLabel) => {
       arr.forEach((r, idx) => {
+        const ratio = calcRatioPct(r[amtKey], r[turnKey]);
         const vals = [
           state.date,
           instLabel,
@@ -537,14 +671,16 @@
           r.change_pct,
           r[lotsKey],
           r[amtKey],
+          ratio !== null ? ratio.toFixed(2) : "",
           r[streakKey],
+          `"${brokerText(r.code, sideKey)}"`,
         ];
         lines.push(vals.join(","));
       });
     };
 
-    pushRows(buys, "買超");
-    pushRows(sells, "賣超");
+    pushRows(buys, "buy", "買超");
+    pushRows(sells, "sell", "賣超");
 
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
