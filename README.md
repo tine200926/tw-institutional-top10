@@ -1,5 +1,7 @@
 # 台股三大法人買賣超 Top 10 追蹤系統 (`tw-institutional-top10`)
 
+🔗 **線上儀表板（GitHub Pages）**：https://tine200926.github.io/tw-institutional-top10/
+
 純靜態互動式儀表板 ＋ Python 盤後資料管線 ＋ GitHub Actions 每日自動更新與推播。
 
 ## 功能特色
@@ -68,12 +70,12 @@ python -m src.cli notify --dry-run
 
 > 本機測試時可複製 `.env.example` 為 `.env` 並填入上述變數。
 
-## 部署靜態網頁（私人倉庫可用方案）
+## 線上部署（GitHub Pages）
 
-因為本倉庫設為 **Private**：
-- **Cloudflare Pages（推薦免費）**：連結 `tine200926/tw-institutional-top10`，Build command 留空，Build output directory 填 `docs`。每次 GitHub Actions 推送新資料就會自動重新部署。
-- **Vercel（免費）**：匯入私人倉庫，Output Directory 設為 `docs`。
-- **GitHub Pages**：若未來將倉庫改為 Public（或升級 GitHub Pro），到 **Settings → Pages → Source: Deploy from a branch → `main` / `/docs`** 即可。
+本專案已透過 GitHub Pages（`main` 分支 `/docs` 目錄）直接發佈於：
+- https://tine200926.github.io/tw-institutional-top10/
+
+每次 GitHub Actions 每日自動更新 `docs/data/` 並推送後，GitHub Pages 會自動重新部署最新版本。
 
 ## 專案結構
 
