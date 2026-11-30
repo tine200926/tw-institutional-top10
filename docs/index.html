@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台股三大法人買賣超 Top 10 儀表板</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">TW</div>
+        <div>
+          <h1>台股三大法人買賣超 Top 10</h1>
+          <p class="subtitle">上市（TWSE）＋上櫃（TPEx）每日盤後籌碼排行・多日累計・連買賣天數</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="date-nav">
+          <button id="btnPrevDate" class="icon-btn" title="前一個交易日" aria-label="前一個交易日">◀</button>
+          <select id="dateSelect" class="select-control" aria-label="選擇交易日"></select>
+          <button id="btnNextDate" class="icon-btn" title="下一個交易日" aria-label="下一個交易日">▶</button>
+        </div>
+        <button id="btnExportCsv" class="btn btn-primary" title="匯出目前篩選結果為 Excel 可讀 CSV">⬇ 匯出 CSV</button>
+        <button id="btnTheme" class="icon-btn" title="切換深色／淺色模式" aria-label="切換主題">☀</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Loading / Error Banner -->
+    <div id="statusBanner" class="status-banner hidden"></div>
+
+    <!-- Filter Controls -->
+    <section class="controls-card">
+      <div class="control-group">
+        <span class="control-label">法人類別</span>
+        <div class="seg-group" id="instTabs">
+          <button class="seg-btn active" data-value="foreign">外資</button>
+          <button class="seg-btn" data-value="trust">投信</button>
+          <button class="seg-btn" data-value="dealer">自營商</button>
+          <button class="seg-btn" data-value="total">三大法人合計</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">統計期間</span>
+        <div class="seg-group" id="windowTabs">
+          <button class="seg-btn active" data-value="1">單日</button>
+          <button class="seg-btn" data-value="5">近 5 日</button>
+          <button class="seg-btn" data-value="20">近 20 日</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">排序依據</span>
+        <div class="seg-group" id="metricTabs">
+          <button class="seg-btn active" data-value="lots">張數</button>
+          <button class="seg-btn" data-value="amount">估計金額</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">市場</span>
+        <div class="seg-group" id="marketTabs">
+          <button class="seg-btn active" data-value="ALL">全市場</button>
+          <button class="seg-btn" data-value="TWSE">上市</button>
+          <button class="seg-btn" data-value="TPEx">上櫃</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">標的範圍</span>
+        <div class="seg-group" id="etfTabs">
+          <button class="seg-btn active" data-value="include">含 ETF</button>
+          <button class="seg-btn" data-value="exclude">僅個股</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">顯示筆數</span>
+        <div class="seg-group" id="limitTabs">
+          <button class="seg-btn active" data-value="10">Top 10</button>
+          <button class="seg-btn" data-value="20">Top 20</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Market Summary KPIs -->
+    <section class="kpi-grid" id="kpiGrid"></section>
+
+    <!-- Main Top 10 Buy / Sell Panels -->
+    <section class="rankings-grid">
+      <div class="panel">
+        <div class="panel-header buy-header">
+          <div>
+            <h2 id="buyTitle">外資 買超 Top 10</h2>
+            <span class="panel-meta" id="buyMeta"></span>
+          </div>
+          <span class="pill pill-buy">BUY</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-rank">#</th>
+                <th>標的</th>
+                <th class="num">收盤 / 漲跌</th>
+                <th class="num">買賣超(張)</th>
+                <th class="num">估計金額</th>
+                <th class="center">連買賣</th>
+              </tr>
+            </thead>
+            <tbody id="buyTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header sell-header">
+          <div>
+            <h2 id="sellTitle">外資 賣超 Top 10</h2>
+            <span class="panel-meta" id="sellMeta"></span>
+          </div>
+          <span class="pill pill-sell">SELL</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-rank">#</th>
+                <th>標的</th>
+                <th class="num">收盤 / 漲跌</th>
+                <th class="num">買賣超(張)</th>
+                <th class="num">估計金額</th>
+                <th class="center">連買賣</th>
+              </tr>
+            </thead>
+            <tbody id="sellTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trend Chart + Streak Highlights -->
+    <section class="secondary-grid">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 id="trendTitle">近期每日買賣超趨勢（億元）</h2>
+            <span class="panel-meta">滑鼠移至長條可檢視當日金額</span>
+          </div>
+        </div>
+        <div class="chart-wrap" id="trendChart"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 id="streakTitle">連買／連賣天數焦點</h2>
+            <span class="panel-meta">依目前所選法人與市場篩選</span>
+          </div>
+        </div>
+        <div class="streak-columns">
+          <div>
+            <h3 class="streak-heading text-buy">🔥 連買天數最多</h3>
+            <ul class="streak-list" id="buyStreakList"></ul>
+          </div>
+          <div>
+            <h3 class="streak-heading text-sell">❄️ 連賣天數最多</h3>
+            <ul class="streak-list" id="sellStreakList"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Instant Stock Search -->
+    <section class="panel search-panel">
+      <div class="panel-header">
+        <div>
+          <h2>個股籌碼快查</h2>
+          <span class="panel-meta">輸入股票代碼或名稱（如 2330、台積電、0050），即時查看單日／5日／20日與連買賣天數</span>
+        </div>
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          placeholder="搜尋代碼或名稱..."
+          autocomplete="off"
+        />
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="searchTable">
+          <thead>
+            <tr>
+              <th>標的</th>
+              <th class="num">收盤 / 漲跌</th>
+              <th class="num">外資(張)</th>
+              <th class="num">投信(張)</th>
+              <th class="num">自營商(張)</th>
+              <th class="num">三大法人(張)</th>
+              <th class="num">5日合計(張)</th>
+              <th class="num">20日合計(張)</th>
+              <th class="center">連買賣(合計)</th>
+            </tr>
+          </thead>
+          <tbody id="searchTableBody">
+            <tr><td colspan="9" class="empty-cell">輸入代碼或名稱開始查詢，或點擊上方任一排行個股查看詳細資料。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Stock Detail Modal -->
+  <div id="stockModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalTitle">2330 台積電</h3>
+          <p class="panel-meta" id="modalSubtitle"></p>
+        </div>
+        <button id="btnCloseModal" class="icon-btn" aria-label="關閉">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>資料來源：臺灣證券交易所（TWSE）、證券櫃檯買賣中心（TPEx）</span>
+      <span id="footerMeta">更新時間：--</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

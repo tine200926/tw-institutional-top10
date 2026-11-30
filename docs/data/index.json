@@ -1,0 +1,493 @@
+{
+  "latest_date": "2026-11-27",
+  "generated_at": "2026-11-30T14:16:08+08:00",
+  "dates": [
+    "2026-11-27",
+    "2026-11-26",
+    "2026-11-25",
+    "2026-11-24",
+    "2026-11-23",
+    "2026-11-20",
+    "2026-11-19",
+    "2026-11-18",
+    "2026-11-17",
+    "2026-11-16",
+    "2026-11-13",
+    "2026-11-12",
+    "2026-11-11",
+    "2026-11-10",
+    "2026-11-09",
+    "2026-11-06",
+    "2026-11-05",
+    "2026-11-04",
+    "2026-11-03",
+    "2026-11-02",
+    "2026-10-30",
+    "2026-10-29"
+  ],
+  "total_days": 22,
+  "trend": [
+    {
+      "date": "2026-10-29",
+      "ALL": {
+        "foreign": -695.98,
+        "trust": 122.58,
+        "dealer": -209.77,
+        "total": -783.17
+      },
+      "TWSE": {
+        "foreign": -676.79,
+        "trust": 69.49,
+        "dealer": -219.38,
+        "total": -826.67
+      },
+      "TPEx": {
+        "foreign": -19.19,
+        "trust": 53.09,
+        "dealer": 9.6,
+        "total": 43.51
+      }
+    },
+    {
+      "date": "2026-10-30",
+      "ALL": {
+        "foreign": -1196.41,
+        "trust": 274.86,
+        "dealer": -512.87,
+        "total": -1434.43
+      },
+      "TWSE": {
+        "foreign": -1127.34,
+        "trust": 234.79,
+        "dealer": -511.34,
+        "total": -1403.89
+      },
+      "TPEx": {
+        "foreign": -69.07,
+        "trust": 40.06,
+        "dealer": -1.53,
+        "total": -30.54
+      }
+    },
+    {
+      "date": "2026-11-02",
+      "ALL": {
+        "foreign": -752.01,
+        "trust": 316.6,
+        "dealer": -130.37,
+        "total": -565.78
+      },
+      "TWSE": {
+        "foreign": -739.56,
+        "trust": 336.77,
+        "dealer": -147.6,
+        "total": -550.4
+      },
+      "TPEx": {
+        "foreign": -12.45,
+        "trust": -20.16,
+        "dealer": 17.22,
+        "total": -15.39
+      }
+    },
+    {
+      "date": "2026-11-03",
+      "ALL": {
+        "foreign": -1072.57,
+        "trust": 169.16,
+        "dealer": -574.17,
+        "total": -1477.59
+      },
+      "TWSE": {
+        "foreign": -1026.33,
+        "trust": 183.08,
+        "dealer": -580.14,
+        "total": -1423.4
+      },
+      "TPEx": {
+        "foreign": -46.23,
+        "trust": -13.92,
+        "dealer": 5.97,
+        "total": -54.19
+      }
+    },
+    {
+      "date": "2026-11-04",
+      "ALL": {
+        "foreign": -1477.14,
+        "trust": 254.17,
+        "dealer": -343.91,
+        "total": -1566.88
+      },
+      "TWSE": {
+        "foreign": -1485.61,
+        "trust": 273.18,
+        "dealer": -376.11,
+        "total": -1588.53
+      },
+      "TPEx": {
+        "foreign": 8.47,
+        "trust": -19.01,
+        "dealer": 32.19,
+        "total": 21.65
+      }
+    },
+    {
+      "date": "2026-11-05",
+      "ALL": {
+        "foreign": -975.42,
+        "trust": 213.35,
+        "dealer": -392.98,
+        "total": -1155.05
+      },
+      "TWSE": {
+        "foreign": -994.77,
+        "trust": 224.07,
+        "dealer": -425.64,
+        "total": -1196.34
+      },
+      "TPEx": {
+        "foreign": 19.35,
+        "trust": -10.72,
+        "dealer": 32.66,
+        "total": 41.29
+      }
+    },
+    {
+      "date": "2026-11-06",
+      "ALL": {
+        "foreign": -784.68,
+        "trust": 266.95,
+        "dealer": -498.85,
+        "total": -1016.59
+      },
+      "TWSE": {
+        "foreign": -928.08,
+        "trust": 266.52,
+        "dealer": -503.48,
+        "total": -1165.04
+      },
+      "TPEx": {
+        "foreign": 143.39,
+        "trust": 0.43,
+        "dealer": 4.63,
+        "total": 148.45
+      }
+    },
+    {
+      "date": "2026-11-09",
+      "ALL": {
+        "foreign": -942.44,
+        "trust": 310.67,
+        "dealer": -288.46,
+        "total": -920.24
+      },
+      "TWSE": {
+        "foreign": -917.59,
+        "trust": 312.72,
+        "dealer": -309.85,
+        "total": -914.72
+      },
+      "TPEx": {
+        "foreign": -24.85,
+        "trust": -2.05,
+        "dealer": 21.38,
+        "total": -5.52
+      }
+    },
+    {
+      "date": "2026-11-10",
+      "ALL": {
+        "foreign": -318.21,
+        "trust": 406.72,
+        "dealer": -165.53,
+        "total": -77.03
+      },
+      "TWSE": {
+        "foreign": -333.0,
+        "trust": 397.79,
+        "dealer": -176.93,
+        "total": -112.13
+      },
+      "TPEx": {
+        "foreign": 14.78,
+        "trust": 8.93,
+        "dealer": 11.4,
+        "total": 35.1
+      }
+    },
+    {
+      "date": "2026-11-11",
+      "ALL": {
+        "foreign": -35.44,
+        "trust": 207.5,
+        "dealer": 86.94,
+        "total": 259.0
+      },
+      "TWSE": {
+        "foreign": -11.16,
+        "trust": 186.48,
+        "dealer": 68.79,
+        "total": 244.11
+      },
+      "TPEx": {
+        "foreign": -24.28,
+        "trust": 21.02,
+        "dealer": 18.15,
+        "total": 14.88
+      }
+    },
+    {
+      "date": "2026-11-12",
+      "ALL": {
+        "foreign": 45.96,
+        "trust": 133.57,
+        "dealer": -82.1,
+        "total": 97.43
+      },
+      "TWSE": {
+        "foreign": 17.01,
+        "trust": 118.92,
+        "dealer": -66.62,
+        "total": 69.3
+      },
+      "TPEx": {
+        "foreign": 28.96,
+        "trust": 14.65,
+        "dealer": -15.47,
+        "total": 28.13
+      }
+    },
+    {
+      "date": "2026-11-13",
+      "ALL": {
+        "foreign": 323.85,
+        "trust": 85.31,
+        "dealer": 70.0,
+        "total": 479.17
+      },
+      "TWSE": {
+        "foreign": 289.17,
+        "trust": 94.34,
+        "dealer": 66.93,
+        "total": 450.43
+      },
+      "TPEx": {
+        "foreign": 34.69,
+        "trust": -9.02,
+        "dealer": 3.08,
+        "total": 28.74
+      }
+    },
+    {
+      "date": "2026-11-16",
+      "ALL": {
+        "foreign": -642.43,
+        "trust": -196.68,
+        "dealer": -259.47,
+        "total": -1098.59
+      },
+      "TWSE": {
+        "foreign": -666.92,
+        "trust": -181.92,
+        "dealer": -252.45,
+        "total": -1101.29
+      },
+      "TPEx": {
+        "foreign": 24.48,
+        "trust": -14.76,
+        "dealer": -7.02,
+        "total": 2.7
+      }
+    },
+    {
+      "date": "2026-11-17",
+      "ALL": {
+        "foreign": -299.98,
+        "trust": -68.9,
+        "dealer": -143.9,
+        "total": -512.78
+      },
+      "TWSE": {
+        "foreign": -366.06,
+        "trust": -39.25,
+        "dealer": -152.54,
+        "total": -557.85
+      },
+      "TPEx": {
+        "foreign": 66.08,
+        "trust": -29.65,
+        "dealer": 8.64,
+        "total": 45.07
+      }
+    },
+    {
+      "date": "2026-11-18",
+      "ALL": {
+        "foreign": -728.37,
+        "trust": 117.67,
+        "dealer": -25.56,
+        "total": -636.26
+      },
+      "TWSE": {
+        "foreign": -746.93,
+        "trust": 165.03,
+        "dealer": -40.71,
+        "total": -622.62
+      },
+      "TPEx": {
+        "foreign": 18.56,
+        "trust": -47.36,
+        "dealer": 15.15,
+        "total": -13.64
+      }
+    },
+    {
+      "date": "2026-11-19",
+      "ALL": {
+        "foreign": -197.39,
+        "trust": 31.52,
+        "dealer": -229.63,
+        "total": -395.51
+      },
+      "TWSE": {
+        "foreign": -224.69,
+        "trust": 41.79,
+        "dealer": -227.36,
+        "total": -410.26
+      },
+      "TPEx": {
+        "foreign": 27.3,
+        "trust": -10.28,
+        "dealer": -2.27,
+        "total": 14.75
+      }
+    },
+    {
+      "date": "2026-11-20",
+      "ALL": {
+        "foreign": 6.27,
+        "trust": -68.99,
+        "dealer": -293.5,
+        "total": -356.21
+      },
+      "TWSE": {
+        "foreign": -89.94,
+        "trust": -74.49,
+        "dealer": -331.16,
+        "total": -495.59
+      },
+      "TPEx": {
+        "foreign": 96.21,
+        "trust": 5.51,
+        "dealer": 37.66,
+        "total": 139.38
+      }
+    },
+    {
+      "date": "2026-11-23",
+      "ALL": {
+        "foreign": -125.39,
+        "trust": -115.81,
+        "dealer": -167.21,
+        "total": -408.4
+      },
+      "TWSE": {
+        "foreign": -285.23,
+        "trust": -47.88,
+        "dealer": -192.5,
+        "total": -525.62
+      },
+      "TPEx": {
+        "foreign": 159.85,
+        "trust": -67.92,
+        "dealer": 25.3,
+        "total": 117.22
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "ALL": {
+        "foreign": -575.21,
+        "trust": 106.34,
+        "dealer": -789.23,
+        "total": -1258.11
+      },
+      "TWSE": {
+        "foreign": -493.09,
+        "trust": 95.91,
+        "dealer": -810.68,
+        "total": -1207.86
+      },
+      "TPEx": {
+        "foreign": -82.12,
+        "trust": 10.43,
+        "dealer": 21.45,
+        "total": -50.25
+      }
+    },
+    {
+      "date": "2026-11-25",
+      "ALL": {
+        "foreign": -1296.39,
+        "trust": 595.46,
+        "dealer": -129.04,
+        "total": -829.97
+      },
+      "TWSE": {
+        "foreign": -1233.13,
+        "trust": 546.93,
+        "dealer": -131.45,
+        "total": -817.65
+      },
+      "TPEx": {
+        "foreign": -63.26,
+        "trust": 48.53,
+        "dealer": 2.41,
+        "total": -12.32
+      }
+    },
+    {
+      "date": "2026-11-26",
+      "ALL": {
+        "foreign": -513.17,
+        "trust": 219.69,
+        "dealer": 138.08,
+        "total": -155.41
+      },
+      "TWSE": {
+        "foreign": -485.81,
+        "trust": 208.8,
+        "dealer": 131.6,
+        "total": -145.41
+      },
+      "TPEx": {
+        "foreign": -27.36,
+        "trust": 10.89,
+        "dealer": 6.47,
+        "total": -9.99
+      }
+    },
+    {
+      "date": "2026-11-27",
+      "ALL": {
+        "foreign": -310.76,
+        "trust": 110.33,
+        "dealer": -18.33,
+        "total": -218.76
+      },
+      "TWSE": {
+        "foreign": -291.26,
+        "trust": 81.54,
+        "dealer": -2.01,
+        "total": -211.74
+      },
+      "TPEx": {
+        "foreign": -19.5,
+        "trust": 28.79,
+        "dealer": -16.32,
+        "total": -7.02
+      }
+    }
+  ]
+}

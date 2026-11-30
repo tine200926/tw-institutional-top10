@@ -1,0 +1,77 @@
+name: Daily TW Institutional Top 10 Update
+
+on:
+  schedule:
+    # Mon-Fri 17:15 Taipei Time (UTC+8) = 09:15 UTC
+    # Both TWSE (~15:30) and TPEx (~16:00) institutional reports are published by then.
+    - cron: "15 9 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Number of recent trading days to ensure/backfill"
+        required: false
+        default: "25"
+      force:
+        description: "Force re-fetch existing dates (true/false)"
+        required: false
+        default: "false"
+      notify:
+        description: "Send push notifications even if no new day (true/false)"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch TWSE & TPEx data, rebuild dashboard JSON, and notify
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_TO_ID: ${{ secrets.LINE_TO_ID }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+        run: |
+          DAYS="${{ github.event.inputs.days || '25' }}"
+          FLAGS="--days $DAYS --notify"
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            FLAGS="$FLAGS --force"
+          fi
+          if [ "${{ github.event.inputs.notify }}" = "true" ]; then
+            FLAGS="$FLAGS --notify-always"
+          fi
+          python -m src.cli update $FLAGS
+
+      - name: Commit and push updated data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/raw docs/data
+          if git diff --cached --quiet; then
+            echo "No data changes to commit."
+            exit 0
+          fi
+          LATEST_DATE=$(python -c "import json; print(json.load(open('docs/data/index.json', encoding='utf-8'))['latest_date'])")
+          git commit -m "chore(data): update TW institutional data ($LATEST_DATE)"
+          git push
