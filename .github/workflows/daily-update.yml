@@ -2,10 +2,11 @@ name: Daily TW Institutional Top 10 Update
 
 on:
   schedule:
-    # Mon-Fri 16:15 & 17:15 Taipei Time (UTC+8) = 08:15 & 09:15 UTC
-    # Two separate cron rules for reliable scheduling; second run skips if already updated.
-    - cron: "15 8 * * 1-5"
-    - cron: "15 9 * * 1-5"
+    # Mon-Fri 16:17, 17:19 & 18:23 Taipei Time (UTC+8) = 08:17, 09:19 & 10:23 UTC
+    # Off-peak minutes avoid GitHub Actions :00/:15/:30 congestion; later runs skip cleanly if already updated.
+    - cron: "17 8 * * 1-5"
+    - cron: "19 9 * * 1-5"
+    - cron: "23 10 * * 1-5"
   workflow_dispatch:
     inputs:
       days:
