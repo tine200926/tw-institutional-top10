@@ -85,7 +85,19 @@
           <button class="seg-btn" data-value="20">Top 20</button>
         </div>
       </div>
+
+      <div class="control-group">
+        <span class="control-label">技術／籌碼濾網</span>
+        <div class="chip-group">
+          <label class="filter-chip"><input type="checkbox" id="chkAboveMa20" /> 站上20日線</label>
+          <label class="filter-chip"><input type="checkbox" id="chkVolSpike" /> 出量(≥1.5x)</label>
+          <label class="filter-chip"><input type="checkbox" id="chkMarginDown" /> 融資減少</label>
+        </div>
+      </div>
     </section>
+
+    <!-- Market Barometer (TAIFEX Futures + Retail MTX + TWSE Margin) -->
+    <section class="barometer-grid" id="barometerGrid"></section>
 
     <!-- Market Summary KPIs -->
     <section class="kpi-grid" id="kpiGrid"></section>
@@ -142,6 +154,28 @@
             <tbody id="sellTableBody"></tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <!-- Smart Stock Radar Panel -->
+    <section class="panel radar-panel">
+      <div class="panel-header">
+        <div>
+          <h2>🎯 籌碼強弱雷達 &amp; 選股訊號</h2>
+          <span class="panel-meta" id="radarMeta">整合土洋合買、佔總額比、連買天數、融資增減、MA5/MA20 均線與量比（僅供研究參考，非投資建議）</span>
+        </div>
+        <div class="seg-group" id="radarTabs">
+          <button class="seg-btn active" data-value="radar">🌟 綜合雷達</button>
+          <button class="seg-btn" data-value="combo">🤝 土洋合買</button>
+          <button class="seg-btn" data-value="clean">🧹 法人買＋融資減</button>
+          <button class="seg-btn" data-value="divergence">⚠️ 背離／接刀警示</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead id="radarTableHead"></thead>
+          <tbody id="radarTableBody"></tbody>
+        </table>
       </div>
     </section>
 

@@ -59,7 +59,88 @@ ROW_COLUMNS = [
     "turn1_wan",
     "turn5_wan",
     "turn20_wan",
+    "ma5",
+    "ma20",
+    "vol_ratio",
+    "m1_diff",
+    "m5_diff",
+    "s1_diff",
+    "radar_score",
 ]
+
+
+def load_margin_days(margin_dir: Path | None) -> dict[str, dict[str, Any]]:
+    """Load cached daily margin JSON files keyed by YYYY-MM-DD."""
+    if not margin_dir or not margin_dir.exists():
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for path in sorted(margin_dir.glob("????-??-??.json")):
+        try:
+            d = json.loads(path.read_text(encoding="utf-8"))
+            out[d["date"]] = d
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def compute_radar_score(
+    *,
+    f1_lots: float,
+    t1_lots: float,
+    f5_lots: float,
+    t5_lots: float,
+    tot1_lots: float,
+    tot1_ratio_pct: float | None,
+    tot_streak: int,
+    m1_diff: int | None,
+    close: float | None,
+    ma5: float | None,
+    ma20: float | None,
+    vol_ratio: float | None,
+    change_pct: float,
+) -> int:
+    """Transparent 0-100 multi-factor institutional strength score."""
+    score = 50.0
+
+    # 1. Foreign + Trust combo buy / sell
+    if f1_lots > 0 and t1_lots > 0:
+        score += 14.0
+        if f5_lots > 0 and t5_lots > 0:
+            score += 6.0
+    elif f1_lots < 0 and t1_lots < 0:
+        score -= 14.0
+        if f5_lots < 0 and t5_lots < 0:
+            score -= 6.0
+
+    # 2. Institutional net-to-turnover ratio
+    if tot1_ratio_pct is not None:
+        score += max(-12.0, min(12.0, tot1_ratio_pct / 2.0))
+
+    # 3. Consecutive buy/sell streak
+    score += max(-10.0, min(10.0, tot_streak * 2.0))
+
+    # 4. Institutional vs retail margin divergence (法人買＋融資減 / 法人賣＋融資增)
+    if m1_diff is not None:
+        if tot1_lots > 0 and m1_diff < 0:
+            score += 8.0
+        elif tot1_lots < 0 and m1_diff > 0:
+            score -= 8.0
+
+    # 5. Trend filter (MA5 & MA20)
+    if close is not None and ma5 is not None and ma20 is not None:
+        if close >= ma5 and close >= ma20:
+            score += 6.0
+        elif close < ma5 and close < ma20:
+            score -= 6.0
+
+    # 6. Volume expansion confirmation
+    if vol_ratio is not None and vol_ratio >= 1.5:
+        if tot1_lots > 0 and change_pct > 0:
+            score += 4.0
+        elif tot1_lots < 0 and change_pct < 0:
+            score -= 4.0
+
+    return int(max(0, min(100, round(score))))
 
 
 def load_raw_days(raw_dir: Path) -> list[dict[str, Any]]:
@@ -121,10 +202,12 @@ def _compute_day_summary(stocks_window: list[dict[str, Any]]) -> dict[str, dict[
 def compute_day_analytics(
     raw_days: list[dict[str, Any]],
     target_idx: int,
+    margin_by_date: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Compute full 1D/5D/20D metrics, streaks, and market summaries for raw_days[target_idx]."""
+    """Compute full 1D/5D/20D metrics, streaks, MA5/MA20, volume ratio, margin & radar score."""
     target_day = raw_days[target_idx]
     target_date = target_day["date"]
+    margin_by_date = margin_by_date or {}
 
     # Slice up to 20 trading days for rolling windows, and all available days up to target_idx for streaks
     history_up_to = raw_days[: target_idx + 1]
@@ -133,20 +216,52 @@ def compute_day_analytics(
     # Look back up to 40 trading days for streak calculation
     streak_history = history_up_to[-40:]
 
-    # Track stock metadata from target day + window_20 (in case a stock traded in 5d/20d but had 0 insti on target day)
+    # Track stock metadata + rolling close/volume series for MA5/MA20 & volume ratio
     stock_meta: dict[str, dict[str, Any]] = {}
+    closes_20: dict[str, list[float]] = defaultdict(list)
+    closes_5: dict[str, list[float]] = defaultdict(list)
+    vols_5: dict[str, list[int]] = defaultdict(list)
+    vol_today: dict[str, int] = {}
+
+    w5_dates = {d["date"] for d in window_5}
     for day in window_20:
+        d_str = day["date"]
+        is_w5 = d_str in w5_dates
         for s in day.get("stocks", []):
             code = s["code"]
+            close = s.get("close")
+            vol = int(s.get("volume") or 0)
+            if close is not None and close > 0:
+                closes_20[code].append(float(close))
+                if is_w5:
+                    closes_5[code].append(float(close))
+            if is_w5 and vol > 0:
+                vols_5[code].append(vol)
+            if d_str == target_date:
+                vol_today[code] = vol
+
             prev = stock_meta.get(code)
             stock_meta[code] = {
                 "code": code,
                 "name": s["name"],
                 "market": s["market"],
                 "is_etf": bool(s.get("is_etf", False)),
-                "close": s.get("close") if s.get("close") is not None else (prev["close"] if prev else None),
-                "change_pct": s.get("change_pct", 0.0) if day["date"] == target_date else (prev["change_pct"] if prev else 0.0),
+                "close": close if close is not None else (prev["close"] if prev else None),
+                "change_pct": s.get("change_pct", 0.0) if d_str == target_date else (prev["change_pct"] if prev else 0.0),
             }
+
+    # Margin 1D and 5D aggregation
+    target_margin_day = margin_by_date.get(target_date)
+    target_margin_stocks = (target_margin_day or {}).get("stocks", {})
+    margin_5d_diff: dict[str, int] = defaultdict(int)
+    margin_5d_present: set[str] = set()
+    for day in window_5:
+        m_day = margin_by_date.get(day["date"])
+        if not m_day:
+            continue
+        for code, m_rec in m_day.get("stocks", {}).items():
+            margin_5d_diff[code] += int(m_rec.get("m_diff", 0))
+            margin_5d_present.add(code)
 
     # Index daily values per stock for O(1) lookup
     def aggregate_window(
@@ -217,6 +332,49 @@ def compute_day_analytics(
             series = [dmap.get(code, {}).get(inst, 0) for dmap in streak_maps]
             streaks[inst] = compute_streak(series)
 
+        t1_wan = round(tu1.get(code, 0.0) / 10_000.0, 1)
+        t5_wan = round(tu5.get(code, 0.0) / 10_000.0, 1)
+        t20_wan = round(tu20.get(code, 0.0) / 10_000.0, 1)
+
+        c5 = closes_5.get(code) or []
+        c20 = closes_20.get(code) or []
+        v5 = vols_5.get(code) or []
+        ma5 = round(sum(c5) / len(c5), 2) if len(c5) >= 3 else None
+        ma20 = round(sum(c20) / len(c20), 2) if len(c20) >= 10 else None
+        avg_v5 = (sum(v5) / len(v5)) if v5 else 0.0
+        v_today = vol_today.get(code, 0)
+        vol_ratio = round(v_today / avg_v5, 2) if (avg_v5 > 0 and v_today > 0) else None
+
+        m_rec = target_margin_stocks.get(code)
+        m1_diff = int(m_rec["m_diff"]) if m_rec is not None else None
+        s1_diff = int(m_rec["s_diff"]) if m_rec is not None else None
+        m5_diff = int(margin_5d_diff[code]) if code in margin_5d_present else None
+
+        f1_l = lots(s1, "foreign")
+        t1_l = lots(s1, "trust")
+        d1_l = lots(s1, "dealer")
+        tot1_l = lots(s1, "total")
+        f5_l = lots(s5, "foreign")
+        t5_l = lots(s5, "trust")
+        tot1_a = amt_wan(a1, "total")
+        tot1_ratio = round((tot1_a / t1_wan) * 100.0, 2) if t1_wan > 0 else None
+
+        radar = compute_radar_score(
+            f1_lots=f1_l,
+            t1_lots=t1_l,
+            f5_lots=f5_l,
+            t5_lots=t5_l,
+            tot1_lots=tot1_l,
+            tot1_ratio_pct=tot1_ratio,
+            tot_streak=streaks["total"],
+            m1_diff=m1_diff,
+            close=meta["close"],
+            ma5=ma5,
+            ma20=ma20,
+            vol_ratio=vol_ratio,
+            change_pct=meta["change_pct"],
+        )
+
         rows.append(
             [
                 code,
@@ -225,12 +383,12 @@ def compute_day_analytics(
                 1 if meta["is_etf"] else 0,
                 meta["close"],
                 meta["change_pct"],
-                lots(s1, "foreign"),
-                lots(s1, "trust"),
-                lots(s1, "dealer"),
-                lots(s1, "total"),
-                lots(s5, "foreign"),
-                lots(s5, "trust"),
+                f1_l,
+                t1_l,
+                d1_l,
+                tot1_l,
+                f5_l,
+                t5_l,
                 lots(s5, "dealer"),
                 lots(s5, "total"),
                 lots(s20, "foreign"),
@@ -240,7 +398,7 @@ def compute_day_analytics(
                 amt_wan(a1, "foreign"),
                 amt_wan(a1, "trust"),
                 amt_wan(a1, "dealer"),
-                amt_wan(a1, "total"),
+                tot1_a,
                 amt_wan(a5, "foreign"),
                 amt_wan(a5, "trust"),
                 amt_wan(a5, "dealer"),
@@ -253,9 +411,16 @@ def compute_day_analytics(
                 streaks["trust"],
                 streaks["dealer"],
                 streaks["total"],
-                round(tu1.get(code, 0.0) / 10_000.0, 1),
-                round(tu5.get(code, 0.0) / 10_000.0, 1),
-                round(tu20.get(code, 0.0) / 10_000.0, 1),
+                t1_wan,
+                t5_wan,
+                t20_wan,
+                ma5,
+                ma20,
+                vol_ratio,
+                m1_diff,
+                m5_diff,
+                s1_diff,
+                radar,
             ]
         )
 
@@ -273,6 +438,7 @@ def compute_day_analytics(
             "streak_history": len(streak_history),
         },
         "counts": target_day.get("counts", {}),
+        "margin_market": (target_margin_day or {}).get("market", {}),
         "summary": {
             "1d": summary_1d,
             "5d": summary_5d,
@@ -382,11 +548,18 @@ def collect_top_stock_codes(day_analytics: dict[str, Any], limit: int = 12) -> l
     return seen
 
 
-def build_site_data(raw_dir: Path, site_data_dir: Path, max_days: int = 60) -> dict[str, Any]:
+def build_site_data(
+    raw_dir: Path,
+    site_data_dir: Path,
+    max_days: int = 60,
+    margin_dir: Path | None = None,
+) -> dict[str, Any]:
     """Generate docs/data/index.json and docs/data/days/YYYY-MM-DD.json for the web dashboard."""
     raw_days = load_raw_days(raw_dir)
     if not raw_days:
         raise RuntimeError(f"No raw daily files found in {raw_dir}")
+
+    margin_by_date = load_margin_days(margin_dir)
 
     days_dir = site_data_dir / "days"
     days_dir.mkdir(parents=True, exist_ok=True)
@@ -396,7 +569,7 @@ def build_site_data(raw_dir: Path, site_data_dir: Path, max_days: int = 60) -> d
     available_dates: list[str] = []
 
     for idx in range(start_idx, len(raw_days)):
-        analytics = compute_day_analytics(raw_days, idx)
+        analytics = compute_day_analytics(raw_days, idx, margin_by_date=margin_by_date)
         d_str = analytics["date"]
         available_dates.append(d_str)
 
@@ -412,6 +585,7 @@ def build_site_data(raw_dir: Path, site_data_dir: Path, max_days: int = 60) -> d
                 "ALL": analytics["summary"]["1d"]["ALL"],
                 "TWSE": analytics["summary"]["1d"]["TWSE"],
                 "TPEx": analytics["summary"]["1d"]["TPEx"],
+                "margin": analytics.get("margin_market", {}),
             }
         )
 

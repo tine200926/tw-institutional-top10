@@ -15,18 +15,24 @@ from .analytics import (
     build_site_data,
     collect_top_stock_codes,
     compute_day_analytics,
+    load_margin_days,
     load_raw_days,
 )
 from .brokers import update_brokers_for_date
 from .exporter import export_csv, export_excel
 from .fetcher import update_recent_trading_days
+from .futures import update_futures_history
+from .margin import update_margin_for_dates
 from .notifier import dispatch_notifications, load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = PROJECT_ROOT / "data" / "raw"
+MARGIN_DIR = PROJECT_ROOT / "data" / "margin"
+FUTURES_CACHE = PROJECT_ROOT / "data" / "futures.json"
 SITE_DIR = PROJECT_ROOT / "docs"
 SITE_DATA_DIR = SITE_DIR / "data"
 BROKERS_DIR = SITE_DATA_DIR / "brokers"
+FUTURES_SITE_OUT = SITE_DATA_DIR / "futures.json"
 EXPORT_DIR = PROJECT_ROOT / "exports"
 
 
@@ -43,7 +49,8 @@ def _load_target_analytics(target_date: str) -> dict:
             avail = ", ".join(d["date"] for d in raw_days[-5:])
             raise SystemExit(f"找不到日期 {target_date} 的資料。近期可用日期：{avail}")
         idx = matches[0]
-    return compute_day_analytics(raw_days, idx)
+    margin_by_date = load_margin_days(MARGIN_DIR)
+    return compute_day_analytics(raw_days, idx, margin_by_date=margin_by_date)
 
 
 def cmd_update(args: argparse.Namespace) -> int:
@@ -57,7 +64,30 @@ def cmd_update(args: argparse.Namespace) -> int:
     )
     print(f"Newly fetched trading days ({len(fetched)}): {', '.join(fetched) if fetched else 'none'}")
 
-    index_payload = build_site_data(RAW_DIR, SITE_DATA_DIR, max_days=args.max_site_days)
+    # Update TAIFEX futures barometer (TXF foreign OI & retail MTX long/short ratio)
+    if not args.skip_futures:
+        fut_payload = update_futures_history(FUTURES_CACHE, FUTURES_SITE_OUT, end_date=end_d)
+        print(
+            f"TAIFEX futures updated: {len(fut_payload['days'])} trading days, latest = {fut_payload['latest_date']}"
+        )
+
+    # Update TWSE + TPEx margin balances for recent trading days (last 7 days for 1D & 5D margin diff)
+    if not args.skip_margin:
+        raw_days = load_raw_days(RAW_DIR)
+        recent_dates = [d["date"] for d in raw_days[-args.margin_days :]]
+        fetched_margin = update_margin_for_dates(
+            MARGIN_DIR,
+            recent_dates,
+            force=args.force,
+            delay_sec=args.delay,
+        )
+        print(
+            f"Newly fetched margin days ({len(fetched_margin)}): {', '.join(fetched_margin) if fetched_margin else 'none'}"
+        )
+
+    index_payload = build_site_data(
+        RAW_DIR, SITE_DATA_DIR, max_days=args.max_site_days, margin_dir=MARGIN_DIR
+    )
     print(
         f"Site data built: {index_payload['total_days']} trading days, latest = {index_payload['latest_date']}"
     )
@@ -101,7 +131,9 @@ def cmd_update(args: argparse.Namespace) -> int:
 
 
 def cmd_build(args: argparse.Namespace) -> int:
-    index_payload = build_site_data(RAW_DIR, SITE_DATA_DIR, max_days=args.max_site_days)
+    index_payload = build_site_data(
+        RAW_DIR, SITE_DATA_DIR, max_days=args.max_site_days, margin_dir=MARGIN_DIR
+    )
     print(
         f"Site data rebuilt: {index_payload['total_days']} trading days, latest = {index_payload['latest_date']}"
     )
@@ -188,6 +220,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_upd.add_argument("--force", action="store_true", help="強制重新抓取已存在的日期")
     p_upd.add_argument("--delay", type=float, default=2.8, help="每次 TWSE API 請求間隔秒數（預設 2.8）")
     p_upd.add_argument("--max-site-days", type=int, default=60, help="網頁保留最多幾個交易日（預設 60）")
+    p_upd.add_argument("--skip-futures", action="store_true", help="略過抓取期交所台指期與小台散戶多空比")
+    p_upd.add_argument("--skip-margin", action="store_true", help="略過抓取上市／上櫃融資融券餘額")
+    p_upd.add_argument("--margin-days", type=int, default=7, help="回補最近幾個交易日的融資融券（預設 7）")
     p_upd.add_argument("--skip-brokers", action="store_true", help="略過抓取各股主要進出券商分點")
     p_upd.add_argument("--broker-top", type=int, default=12, help="抓取各排行前幾名標的的券商分點（預設 12）")
     p_upd.add_argument("--export", action="store_true", help="更新後同時匯出最新 Excel 與 CSV")

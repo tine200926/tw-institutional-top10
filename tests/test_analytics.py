@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-from src.analytics import compute_day_analytics, compute_streak, get_top_rankings
+from src.analytics import compute_day_analytics, compute_radar_score, compute_streak, get_top_rankings
 from src.brokers import parse_broker_html
 from src.exporter import export_csv, export_excel
 from src.fetcher import MarketDataFetcher
@@ -180,6 +180,40 @@ class AnalyticsTestCase(unittest.TestCase):
         self.assertEqual(parsed["foreign_sell"][0]["net"], -2544)
         self.assertEqual(parsed["domestic_buy"][0]["name"], "臺銀")
         self.assertEqual(parsed["domestic_sell"][0]["name"], "富邦證券")
+
+    def test_radar_score_rewards_combo_buy_and_clean_margin(self) -> None:
+        strong = compute_radar_score(
+            f1_lots=2000,
+            t1_lots=1500,
+            f5_lots=5000,
+            t5_lots=3000,
+            tot1_lots=3500,
+            tot1_ratio_pct=18.0,
+            tot_streak=4,
+            m1_diff=-500,
+            close=120.0,
+            ma5=115.0,
+            ma20=110.0,
+            vol_ratio=2.0,
+            change_pct=3.5,
+        )
+        weak = compute_radar_score(
+            f1_lots=-2000,
+            t1_lots=-1000,
+            f5_lots=-4000,
+            t5_lots=-2000,
+            tot1_lots=-3000,
+            tot1_ratio_pct=-15.0,
+            tot_streak=-3,
+            m1_diff=800,
+            close=90.0,
+            ma5=95.0,
+            ma20=100.0,
+            vol_ratio=1.8,
+            change_pct=-2.5,
+        )
+        self.assertGreaterEqual(strong, 90)
+        self.assertLessEqual(weak, 15)
 
 
 if __name__ == "__main__":

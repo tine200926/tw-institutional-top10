@@ -1,6 +1,6 @@
 {
   "latest_date": "2026-12-02",
-  "generated_at": "2026-12-02T17:36:34+08:00",
+  "generated_at": "2026-12-03T10:40:46+08:00",
   "dates": [
     "2026-12-02",
     "2026-12-01",
@@ -51,7 +51,8 @@
         "trust": 26.51,
         "dealer": 21.28,
         "total": 87.32
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-10-28",
@@ -72,7 +73,8 @@
         "trust": 30.64,
         "dealer": 20.27,
         "total": 130.3
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-10-29",
@@ -93,7 +95,8 @@
         "trust": 53.09,
         "dealer": 9.6,
         "total": 43.51
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-10-30",
@@ -114,7 +117,8 @@
         "trust": 40.06,
         "dealer": -1.53,
         "total": -30.54
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-02",
@@ -135,7 +139,8 @@
         "trust": -20.16,
         "dealer": 17.22,
         "total": -15.39
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-03",
@@ -156,7 +161,8 @@
         "trust": -13.92,
         "dealer": 5.97,
         "total": -54.19
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-04",
@@ -177,7 +183,8 @@
         "trust": -19.01,
         "dealer": 32.19,
         "total": 21.65
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-05",
@@ -198,7 +205,8 @@
         "trust": -10.72,
         "dealer": 32.66,
         "total": 41.29
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-06",
@@ -219,7 +227,8 @@
         "trust": 0.43,
         "dealer": 4.63,
         "total": 148.45
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-09",
@@ -240,7 +249,8 @@
         "trust": -2.05,
         "dealer": 21.38,
         "total": -5.52
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-10",
@@ -261,7 +271,8 @@
         "trust": 8.93,
         "dealer": 11.4,
         "total": 35.1
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-11",
@@ -282,7 +293,8 @@
         "trust": 21.02,
         "dealer": 18.15,
         "total": 14.88
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-12",
@@ -303,7 +315,8 @@
         "trust": 14.65,
         "dealer": -15.47,
         "total": 28.13
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-13",
@@ -324,7 +337,8 @@
         "trust": -9.02,
         "dealer": 3.08,
         "total": 28.74
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-16",
@@ -345,7 +359,8 @@
         "trust": -14.76,
         "dealer": -7.02,
         "total": 2.7
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-17",
@@ -366,7 +381,8 @@
         "trust": -29.65,
         "dealer": 8.64,
         "total": 45.07
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-18",
@@ -387,7 +403,8 @@
         "trust": -47.36,
         "dealer": 15.15,
         "total": -13.64
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-19",
@@ -408,7 +425,8 @@
         "trust": -10.28,
         "dealer": -2.27,
         "total": 14.75
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-20",
@@ -429,7 +447,8 @@
         "trust": 5.51,
         "dealer": 37.66,
         "total": 139.38
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-23",
@@ -450,7 +469,8 @@
         "trust": -67.92,
         "dealer": 25.3,
         "total": 117.22
-      }
+      },
+      "margin": {}
     },
     {
       "date": "2026-11-24",
@@ -471,6 +491,12 @@
         "trust": 10.43,
         "dealer": 21.45,
         "total": -50.25
+      },
+      "margin": {
+        "twse_short_lots": 186613,
+        "twse_short_diff_lots": 13656,
+        "twse_margin_yi": 4535.05,
+        "twse_margin_diff_yi": 196.98
       }
     },
     {
@@ -492,6 +518,12 @@
         "trust": 48.53,
         "dealer": 2.41,
         "total": -12.32
+      },
+      "margin": {
+        "twse_short_lots": 169365,
+        "twse_short_diff_lots": -17248,
+        "twse_margin_yi": 4341.38,
+        "twse_margin_diff_yi": -193.67
       }
     },
     {
@@ -513,6 +545,12 @@
         "trust": 10.89,
         "dealer": 6.47,
         "total": -9.99
+      },
+      "margin": {
+        "twse_short_lots": 173621,
+        "twse_short_diff_lots": 4256,
+        "twse_margin_yi": 4344.84,
+        "twse_margin_diff_yi": 3.46
       }
     },
     {
@@ -534,6 +572,12 @@
         "trust": 28.79,
         "dealer": -16.32,
         "total": -7.02
+      },
+      "margin": {
+        "twse_short_lots": 184790,
+        "twse_short_diff_lots": 11169,
+        "twse_margin_yi": 4301.72,
+        "twse_margin_diff_yi": -43.12
       }
     },
     {
@@ -555,6 +599,12 @@
         "trust": 44.08,
         "dealer": 9.13,
         "total": 130.62
+      },
+      "margin": {
+        "twse_short_lots": 188175,
+        "twse_short_diff_lots": 3385,
+        "twse_margin_yi": 4310.65,
+        "twse_margin_diff_yi": 8.93
       }
     },
     {
@@ -576,6 +626,12 @@
         "trust": 39.56,
         "dealer": 6.98,
         "total": 122.12
+      },
+      "margin": {
+        "twse_short_lots": 190624,
+        "twse_short_diff_lots": 2452,
+        "twse_margin_yi": 4340.52,
+        "twse_margin_diff_yi": 29.88
       }
     },
     {
@@ -597,6 +653,12 @@
         "trust": 60.79,
         "dealer": -17.84,
         "total": 49.6
+      },
+      "margin": {
+        "twse_short_lots": 202320,
+        "twse_short_diff_lots": 11696,
+        "twse_margin_yi": 4341.8,
+        "twse_margin_diff_yi": 1.27
       }
     }
   ]

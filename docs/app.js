@@ -14,6 +14,7 @@
 
   const state = {
     index: null,
+    futures: null,
     dayCache: new Map(),
     brokerCache: new Map(),
     currentDay: null,
@@ -25,6 +26,10 @@
     market: "ALL",
     excludeEtf: false,
     limit: 10,
+    aboveMa20: false,
+    volSpike: false,
+    marginDown: false,
+    radarTab: "radar",
     searchQuery: "",
   };
 
@@ -136,13 +141,358 @@
     $("btnPrevDate").disabled = idx < 0 || idx >= dates.length - 1;
   }
 
-  function getFilteredRows() {
+  function getFilteredRows(applyTechFilters = true) {
     if (!state.currentDay) return [];
     return state.currentDay._parsed.filter((row) => {
       if (state.market !== "ALL" && row.market !== state.market) return false;
       if (state.excludeEtf && row.is_etf) return false;
+      if (applyTechFilters) {
+        if (state.aboveMa20 && !(row.close !== null && row.ma20 !== null && row.close >= row.ma20)) {
+          return false;
+        }
+        if (state.volSpike && !(row.vol_ratio !== null && row.vol_ratio >= 1.5)) {
+          return false;
+        }
+        if (state.marginDown && !(row.m1_diff !== null && row.m1_diff < 0)) {
+          return false;
+        }
+      }
       return true;
     });
+  }
+
+  function renderBarometer() {
+    const grid = $("barometerGrid");
+    const fut = state.futures?.by_date?.[state.date] || null;
+    const mktMargin = state.currentDay?.margin_market || {};
+    const spotAll = state.currentDay?.summary?.["1d"]?.ALL || {};
+
+    if (!fut && !mktMargin.twse_margin_yi) {
+      grid.innerHTML = "";
+      return;
+    }
+
+    // 1. Foreign TXF OI
+    let txCard = "";
+    if (fut) {
+      const oi = fut.tx_foreign_oi;
+      const diff = fut.tx_foreign_oi_diff || 0;
+      const pillCls = diff > 1500 ? "bull" : diff < -1500 ? "bear" : "neutral";
+      const pillTxt = diff > 1500 ? "空單回補／偏多" : diff < -1500 ? "加碼避險／偏空" : "變動溫和";
+      txCard = `
+        <div class="baro-card">
+          <div class="baro-head">
+            <span class="baro-title">外資台指期未平倉（TXF）</span>
+            <span class="signal-pill ${pillCls}">${pillTxt}</span>
+          </div>
+          <div class="baro-value ${colorClass(oi)}">${fmtSigned(oi)} 口</div>
+          <div class="baro-desc">單日變動 <b class="${colorClass(diff)}">${fmtSigned(diff)} 口</b> ｜ 投信 ${fmtSigned(fut.tx_trust_oi)} 口</div>
+        </div>
+      `;
+    }
+
+    // 2. Retail MTX Long/Short Ratio (Contrarian)
+    let retailCard = "";
+    if (fut) {
+      const ratio = fut.retail_mtx_ratio;
+      const rDiff = fut.retail_mtx_ratio_diff || 0;
+      let pillCls = "neutral";
+      let pillTxt = "散戶中性";
+      let hint = "多空比介於 ±10%，無明顯極端情緒";
+      if (ratio <= -10) {
+        pillCls = "bull";
+        pillTxt = "反指標偏多";
+        hint = "散戶小台偏空（反指標：常具支撐／軋空動能）";
+      } else if (ratio >= 10) {
+        pillCls = "bear";
+        pillTxt = "反指標警戒";
+        hint = "散戶小台偏多（反指標：需防高檔震盪或殺多）";
+      }
+      retailCard = `
+        <div class="baro-card">
+          <div class="baro-head">
+            <span class="baro-title">散戶小台指多空比（MTX）</span>
+            <span class="signal-pill ${pillCls}">${pillTxt}</span>
+          </div>
+          <div class="baro-value ${ratio <= -10 ? "text-buy" : ratio >= 10 ? "text-sell" : ""}">${fmtSigned(ratio, 2)}%</div>
+          <div class="baro-desc">散戶淨部位 ${fmtSigned(fut.mtx_retail_oi)} 口（較前日 ${fmtSigned(rDiff, 2)}%）<br/>${hint}</div>
+        </div>
+      `;
+    }
+
+    // 3. TWSE Margin Balance
+    let marginCard = "";
+    if (mktMargin.twse_margin_yi) {
+      const bal = mktMargin.twse_margin_yi;
+      const mDiff = mktMargin.twse_margin_diff_yi || 0;
+      const spotTot = spotAll.total || 0;
+      let pillCls = "neutral";
+      let pillTxt = "籌碼持平";
+      if (spotTot > 0 && mDiff < 0) {
+        pillCls = "bull";
+        pillTxt = "法人買＋融資減";
+      } else if (spotTot < 0 && mDiff > 0) {
+        pillCls = "bear";
+        pillTxt = "法人賣＋融資增";
+      }
+      marginCard = `
+        <div class="baro-card">
+          <div class="baro-head">
+            <span class="baro-title">上市融資餘額</span>
+            <span class="signal-pill ${pillCls}">${pillTxt}</span>
+          </div>
+          <div class="baro-value">${fmtNum(bal, 1)} 億</div>
+          <div class="baro-desc">單日增減 <b class="${colorClass(mDiff)}">${fmtSigned(mDiff, 2)} 億</b> ｜ 融券 ${fmtNum(mktMargin.twse_short_lots)} 張 (${fmtSigned(mktMargin.twse_short_diff_lots)})</div>
+        </div>
+      `;
+    }
+
+    // 4. Composite Market Wind Vane
+    let windScore = 0;
+    const reasons = [];
+    if ((spotAll.total || 0) > 30) { windScore += 1; reasons.push("現貨三大法人買超"); }
+    else if ((spotAll.total || 0) < -30) { windScore -= 1; reasons.push("現貨三大法人賣超"); }
+    if (fut) {
+      if ((fut.tx_foreign_oi_diff || 0) > 1500) { windScore += 1; reasons.push("外資期貨偏多調整"); }
+      else if ((fut.tx_foreign_oi_diff || 0) < -1500) { windScore -= 1; reasons.push("外資期貨加空"); }
+      if (fut.retail_mtx_ratio <= -10) { windScore += 1; reasons.push("散戶小台偏空支撐"); }
+      else if (fut.retail_mtx_ratio >= 10) { windScore -= 1; reasons.push("散戶小台過熱"); }
+    }
+    if (mktMargin.twse_margin_diff_yi !== undefined) {
+      if ((spotAll.total || 0) > 0 && mktMargin.twse_margin_diff_yi < 0) { windScore += 1; reasons.push("融資退場籌碼乾淨"); }
+      else if ((spotAll.total || 0) < 0 && mktMargin.twse_margin_diff_yi > 0) { windScore -= 1; reasons.push("散戶逆勢加碼融資"); }
+    }
+
+    const windLabel = windScore >= 2 ? "偏多格局" : windScore <= -2 ? "偏空警戒" : "震盪中性";
+    const windCls = windScore >= 2 ? "bull" : windScore <= -2 ? "bear" : "neutral";
+    const windColor = windScore >= 2 ? "text-buy" : windScore <= -2 ? "text-sell" : "";
+    const windCard = `
+      <div class="baro-card">
+        <div class="baro-head">
+          <span class="baro-title">🧭 大盤籌碼綜合風向</span>
+          <span class="signal-pill ${windCls}">${windLabel}</span>
+        </div>
+        <div class="baro-value ${windColor}">${windLabel}</div>
+        <div class="baro-desc">${reasons.length ? reasons.join("・") : "現貨、期貨與融資訊號均衡"}</div>
+      </div>
+    `;
+
+    grid.innerHTML = txCard + retailCard + marginCard + windCard;
+  }
+
+  function renderRadar() {
+    const rows = getFilteredRows(false); // Radar respects market & ETF scope, not the Buy/Sell table's extra checkboxes
+    const thead = $("radarTableHead");
+    const tbody = $("radarTableBody");
+    const tab = state.radarTab;
+
+    const scoreBadge = (s) => {
+      const cls = s >= 70 ? "high" : s <= 35 ? "low" : "mid";
+      return `<span class="score-badge ${cls}">${s}</span>`;
+    };
+
+    const maBadge = (r) => {
+      if (r.close === null || r.ma20 === null) return `<span class="text-muted">-</span>`;
+      const above20 = r.close >= r.ma20;
+      const above5 = r.ma5 !== null ? r.close >= r.ma5 : above20;
+      if (above5 && above20) return `<span class="streak-pill buy">站上5/20線</span>`;
+      if (above20) return `<span class="text-buy">月線上</span>`;
+      return `<span class="text-sell">月線下</span>`;
+    };
+
+    const marginCell = (m1) => {
+      if (m1 === null || m1 === undefined) return `<span class="text-muted">-</span>`;
+      return `<span class="${m1 < 0 ? "text-buy" : m1 > 0 ? "text-sell" : "text-muted"}">${fmtSigned(m1)} 張</span>`;
+    };
+
+    const bindRowClicks = () => {
+      tbody.querySelectorAll("tr[data-code]").forEach((tr) => {
+        tr.addEventListener("click", () => openStockModal(tr.dataset.code));
+      });
+    };
+
+    if (tab === "radar") {
+      thead.innerHTML = `
+        <tr>
+          <th class="col-rank">#</th>
+          <th>標的</th>
+          <th class="center">雷達評分</th>
+          <th class="num">收盤 / 漲跌</th>
+          <th class="num">外資 / 投信(張)</th>
+          <th class="num">三大法人(佔總額比)</th>
+          <th class="num">融資增減</th>
+          <th class="center">均線 / 量比</th>
+          <th class="center">連買賣</th>
+        </tr>`;
+      const items = rows
+        .filter((r) => r.tot1_lots > 0 && (r.turn1_wan || 0) >= 3000)
+        .sort((a, b) => (b.radar_score || 0) - (a.radar_score || 0) || b.tot1_amt - a.tot1_amt)
+        .slice(0, 12);
+
+      tbody.innerHTML = items.length
+        ? items
+            .map((r, i) => {
+              const ratio = calcRatioPct(r.tot1_amt, r.turn1_wan);
+              const volTxt = r.vol_ratio ? `${r.vol_ratio.toFixed(1)}x` : "-";
+              return `
+                <tr data-code="${r.code}">
+                  <td class="col-rank"><span class="rank-badge ${i < 3 ? "top3" : ""}">${i + 1}</span></td>
+                  <td><strong>${r.code}</strong> ${r.name} <span class="mini-tag ${r.market === "TPEx" ? "tpex" : ""}">${r.market === "TPEx" ? "上櫃" : "上市"}</span></td>
+                  <td class="center">${scoreBadge(r.radar_score ?? 50)}</td>
+                  <td class="num">${r.close !== null ? fmtNum(r.close, 2) : "-"}<span class="price-sub ${colorClass(r.change_pct)}">${fmtSigned(r.change_pct, 2)}%</span></td>
+                  <td class="num"><span class="${colorClass(r.f1_lots)}">外 ${fmtSigned(Math.round(r.f1_lots))}</span><span class="price-sub ${colorClass(r.t1_lots)}">投 ${fmtSigned(Math.round(r.t1_lots))}</span></td>
+                  <td class="num"><strong class="text-buy">${fmtSigned(Math.round(r.tot1_lots))} 張</strong><span class="price-sub">${fmtAmountWan(r.tot1_amt)} (${ratio !== null ? fmtSigned(ratio, 1) + "%" : "-"})</span></td>
+                  <td class="num">${marginCell(r.m1_diff)}</td>
+                  <td class="center">${maBadge(r)}<span class="price-sub text-muted">量比 ${volTxt}</span></td>
+                  <td class="center">${streakBadge(r.tot_streak)}</td>
+                </tr>`;
+            })
+            .join("")
+        : `<tr><td colspan="9" class="empty-cell">無符合條件標的</td></tr>`;
+      bindRowClicks();
+      return;
+    }
+
+    if (tab === "combo") {
+      thead.innerHTML = `
+        <tr>
+          <th class="col-rank">#</th>
+          <th>標的</th>
+          <th class="num">收盤 / 漲跌</th>
+          <th class="num">外資買超(張)</th>
+          <th class="num">投信買超(張)</th>
+          <th class="num">土洋合計金額</th>
+          <th class="num">佔總額比</th>
+          <th class="center">均線位置</th>
+          <th class="center">外資／投信連買</th>
+        </tr>`;
+      const items = rows
+        .filter((r) => r.f1_lots > 0 && r.t1_lots > 0)
+        .sort((a, b) => (b.f1_amt + b.t1_amt) - (a.f1_amt + a.t1_amt))
+        .slice(0, 12);
+
+      tbody.innerHTML = items.length
+        ? items
+            .map((r, i) => {
+              const comboAmt = r.f1_amt + r.t1_amt;
+              const ratio = calcRatioPct(comboAmt, r.turn1_wan);
+              return `
+                <tr data-code="${r.code}">
+                  <td class="col-rank"><span class="rank-badge ${i < 3 ? "top3" : ""}">${i + 1}</span></td>
+                  <td><strong>${r.code}</strong> ${r.name} <span class="mini-tag ${r.market === "TPEx" ? "tpex" : ""}">${r.market === "TPEx" ? "上櫃" : "上市"}</span></td>
+                  <td class="num">${r.close !== null ? fmtNum(r.close, 2) : "-"}<span class="price-sub ${colorClass(r.change_pct)}">${fmtSigned(r.change_pct, 2)}%</span></td>
+                  <td class="num text-buy"><strong>${fmtSigned(Math.round(r.f1_lots))}</strong></td>
+                  <td class="num text-buy"><strong>${fmtSigned(Math.round(r.t1_lots))}</strong></td>
+                  <td class="num text-buy">${fmtAmountWan(comboAmt)}</td>
+                  <td class="num">${renderRatioCell(ratio)}</td>
+                  <td class="center">${maBadge(r)}</td>
+                  <td class="center"><span class="streak-pill buy">外${r.f_streak}日 / 投${r.t_streak}日</span></td>
+                </tr>`;
+            })
+            .join("")
+        : `<tr><td colspan="9" class="empty-cell">當日無土洋合買標的</td></tr>`;
+      bindRowClicks();
+      return;
+    }
+
+    if (tab === "clean") {
+      thead.innerHTML = `
+        <tr>
+          <th class="col-rank">#</th>
+          <th>標的</th>
+          <th class="num">收盤 / 漲跌</th>
+          <th class="num">三大法人買超(張)</th>
+          <th class="num">佔總額比</th>
+          <th class="num">融資單日減少</th>
+          <th class="num">融資近5日增減</th>
+          <th class="center">均線 / 量比</th>
+          <th class="center">雷達分</th>
+        </tr>`;
+      const items = rows
+        .filter((r) => r.tot1_lots > 100 && r.m1_diff !== null && r.m1_diff < 0)
+        .sort((a, b) => b.tot1_amt - a.tot1_amt)
+        .slice(0, 12);
+
+      tbody.innerHTML = items.length
+        ? items
+            .map((r, i) => {
+              const ratio = calcRatioPct(r.tot1_amt, r.turn1_wan);
+              const volTxt = r.vol_ratio ? `${r.vol_ratio.toFixed(1)}x` : "-";
+              return `
+                <tr data-code="${r.code}">
+                  <td class="col-rank"><span class="rank-badge ${i < 3 ? "top3" : ""}">${i + 1}</span></td>
+                  <td><strong>${r.code}</strong> ${r.name} <span class="mini-tag ${r.market === "TPEx" ? "tpex" : ""}">${r.market === "TPEx" ? "上櫃" : "上市"}</span></td>
+                  <td class="num">${r.close !== null ? fmtNum(r.close, 2) : "-"}<span class="price-sub ${colorClass(r.change_pct)}">${fmtSigned(r.change_pct, 2)}%</span></td>
+                  <td class="num text-buy"><strong>${fmtSigned(Math.round(r.tot1_lots))}</strong><span class="price-sub">${fmtAmountWan(r.tot1_amt)}</span></td>
+                  <td class="num">${renderRatioCell(ratio)}</td>
+                  <td class="num text-buy"><strong>${fmtSigned(r.m1_diff)} 張</strong></td>
+                  <td class="num">${marginCell(r.m5_diff)}</td>
+                  <td class="center">${maBadge(r)}<span class="price-sub text-muted">量比 ${volTxt}</span></td>
+                  <td class="center">${scoreBadge(r.radar_score ?? 50)}</td>
+                </tr>`;
+            })
+            .join("")
+        : `<tr><td colspan="9" class="empty-cell">此日期尚無融資資料或無符合標的</td></tr>`;
+      bindRowClicks();
+      return;
+    }
+
+    // divergence tab: 低檔承接 vs 拉高出貨 / 散戶接刀
+    thead.innerHTML = `
+      <tr>
+        <th class="col-rank">訊號</th>
+        <th>標的</th>
+        <th class="num">收盤 / 漲跌</th>
+        <th class="num">三大法人(張)</th>
+        <th class="num">估計金額</th>
+        <th class="num">佔總額比</th>
+        <th class="num">融資增減</th>
+        <th class="center">判讀</th>
+      </tr>`;
+
+    const dipBuys = rows
+      .filter((r) => r.change_pct < -0.5 && r.tot1_amt > 5000 && (calcRatioPct(r.tot1_amt, r.turn1_wan) || 0) >= 8)
+      .sort((a, b) => b.tot1_amt - a.tot1_amt)
+      .slice(0, 6)
+      .map((r) => ({ ...r, _sig: "dip" }));
+
+    const traps = rows
+      .filter((r) => r.tot1_amt < -5000 && ((r.change_pct > 0.5) || (r.m1_diff !== null && r.m1_diff > 200)))
+      .sort((a, b) => a.tot1_amt - b.tot1_amt)
+      .slice(0, 6)
+      .map((r) => ({ ...r, _sig: "trap" }));
+
+    const combined = [...dipBuys, ...traps];
+    tbody.innerHTML = combined.length
+      ? combined
+          .map((r) => {
+            const ratio = calcRatioPct(r.tot1_amt, r.turn1_wan);
+            const isDip = r._sig === "dip";
+            const badge = isDip
+              ? `<span class="signal-pill bull">低檔承接</span>`
+              : `<span class="signal-pill bear">出貨／接刀</span>`;
+            const note = isDip
+              ? "收黑但法人大買"
+              : r.m1_diff > 200 && r.change_pct > 0.5
+              ? "漲＋法人賣＋融資增"
+              : r.m1_diff > 200
+              ? "法人大賣＋融資暴增"
+              : "拉高但法人倒貨";
+            return `
+              <tr data-code="${r.code}">
+                <td class="col-rank">${badge}</td>
+                <td><strong>${r.code}</strong> ${r.name} <span class="mini-tag ${r.market === "TPEx" ? "tpex" : ""}">${r.market === "TPEx" ? "上櫃" : "上市"}</span></td>
+                <td class="num">${r.close !== null ? fmtNum(r.close, 2) : "-"}<span class="price-sub ${colorClass(r.change_pct)}">${fmtSigned(r.change_pct, 2)}%</span></td>
+                <td class="num ${colorClass(r.tot1_lots)}"><strong>${fmtSigned(Math.round(r.tot1_lots))}</strong></td>
+                <td class="num ${colorClass(r.tot1_amt)}">${fmtAmountWan(r.tot1_amt)}</td>
+                <td class="num">${renderRatioCell(ratio)}</td>
+                <td class="num">${marginCell(r.m1_diff)}</td>
+                <td class="center text-muted">${note}</td>
+              </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="8" class="empty-cell">當日無顯著籌碼背離標的</td></tr>`;
+    bindRowClicks();
   }
 
   function getMetricKeys() {
@@ -609,7 +959,39 @@
         </div>
       `;
 
+    const maInfo =
+      item.ma5 !== null || item.ma20 !== null
+        ? `MA5 ${item.ma5 ?? "-"} / MA20 ${item.ma20 ?? "-"}`
+        : "資料累積中";
+    const volInfo = item.vol_ratio !== null && item.vol_ratio !== undefined ? `${item.vol_ratio.toFixed(2)}x` : "-";
+    const marginInfo =
+      item.m1_diff !== null && item.m1_diff !== undefined
+        ? `${fmtSigned(item.m1_diff)} 張 (5日 ${item.m5_diff !== null ? fmtSigned(item.m5_diff) : "-"})`
+        : "-";
+    const radarVal = item.radar_score ?? 50;
+    const techStrip = `
+      <div class="tech-grid">
+        <div class="tech-stat">
+          <div class="tech-stat-label">籌碼雷達評分</div>
+          <div class="tech-stat-val ${radarVal >= 70 ? "text-buy" : radarVal <= 35 ? "text-sell" : ""}">${radarVal} / 100</div>
+        </div>
+        <div class="tech-stat">
+          <div class="tech-stat-label">均線參考（MA5 / MA20）</div>
+          <div class="tech-stat-val">${maInfo}</div>
+        </div>
+        <div class="tech-stat">
+          <div class="tech-stat-label">量比（今日÷5日均量）</div>
+          <div class="tech-stat-val ${item.vol_ratio >= 1.5 ? "text-buy" : ""}">${volInfo}</div>
+        </div>
+        <div class="tech-stat">
+          <div class="tech-stat-label">融資增減（1日 / 5日）</div>
+          <div class="tech-stat-val ${item.m1_diff < 0 ? "text-buy" : item.m1_diff > 0 ? "text-sell" : ""}">${marginInfo}</div>
+        </div>
+      </div>
+    `;
+
     $("modalBody").innerHTML = `
+      ${techStrip}
       <div class="table-wrap">
         <table class="data-table">
           <thead>
@@ -693,8 +1075,10 @@
 
   function renderAll() {
     if (!state.currentDay) return;
+    renderBarometer();
     renderKPIs();
     renderRankings();
+    renderRadar();
     renderTrendChart();
     renderStreaks();
     renderSearch();
@@ -738,6 +1122,11 @@
     bindSegGroup("marketTabs", (v) => { state.market = v; renderAll(); });
     bindSegGroup("etfTabs", (v) => { state.excludeEtf = v === "exclude"; renderAll(); });
     bindSegGroup("limitTabs", (v) => { state.limit = Number(v); renderAll(); });
+    bindSegGroup("radarTabs", (v) => { state.radarTab = v; renderRadar(); });
+
+    $("chkAboveMa20").addEventListener("change", (e) => { state.aboveMa20 = e.target.checked; renderRankings(); });
+    $("chkVolSpike").addEventListener("change", (e) => { state.volSpike = e.target.checked; renderRankings(); });
+    $("chkMarginDown").addEventListener("change", (e) => { state.marginDown = e.target.checked; renderRankings(); });
 
     $("dateSelect").addEventListener("change", (e) => loadDay(e.target.value));
     $("btnPrevDate").addEventListener("click", () => {
@@ -763,7 +1152,12 @@
 
     try {
       showStatus("載入交易日清單中...");
-      state.index = await fetchJson("data/index.json");
+      const [idxData, futData] = await Promise.all([
+        fetchJson("data/index.json"),
+        fetchJson("data/futures.json").catch(() => null),
+      ]);
+      state.index = idxData;
+      state.futures = futData;
       $("dateSelect").innerHTML = state.index.dates
         .map((d) => `<option value="${d}">${d}</option>`)
         .join("");
