@@ -5,6 +5,7 @@ __pycache__/
 venv/
 .env
 exports/
+logs/
 .pytest_cache/
 .DS_Store
 Thumbs.db
