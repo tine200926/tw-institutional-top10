@@ -1,6 +1,6 @@
 {
   "latest_date": "2026-12-17",
-  "generated_at": "2026-12-17T16:23:52+08:00",
+  "generated_at": "2026-12-17T23:03:20+08:00",
   "dates": [
     "2026-12-17",
     "2026-12-16",
@@ -962,7 +962,12 @@
         "dealer": 9.17,
         "total": -9.46
       },
-      "margin": {}
+      "margin": {
+        "twse_short_lots": 186581,
+        "twse_short_diff_lots": 17136,
+        "twse_margin_yi": 4245.27,
+        "twse_margin_diff_yi": 48.79
+      }
     }
   ]
 }
